@@ -79,6 +79,23 @@ test("server renders category links, their own filtered list, and a catalog data
   assert.ok(!category.includes('data-object-id="1"'));
 });
 
+test("uses unlabeled bilingual passages and retains Han names in English prose", async () => {
+  const chinese = "通用地鐵站職員：藍綠制服、帽、職員證（獨立節點）。";
+  const english = "Generic metro station staff at 星光站 in teal uniform, with a separate ID badge.";
+  const objects = [chinese + english, english + " " + chinese, english].map((description, i) =>
+    ({ id: i + 1, name: "Station staff", description }));
+  const environment = { API: { fetch: () => Response.json({ objects }) } };
+  for (const { id } of objects) {
+    const html = await (await request("/objects/" + id, environment)).text();
+    assert.ok(html.includes('<meta name="description" id="metaDesc" content="' + english + '">'));
+    assert.equal(graph(html)[0].description, english);
+  }
+  const hant = await (await request("/objects/1?lang=zh-Hant", environment)).text();
+  const hans = await (await request("/objects/1?lang=zh-Hans", environment)).text();
+  assert.equal(graph(hant)[0].description, chinese);
+  assert.match(graph(hans)[0].description, /^通用地铁站职员/);
+});
+
 test("Authgear saves the localized preview fragment across sign-in and admin retries", async () => {
   const environment = { ...env, AUTHGEAR_ISSUER: "https://login.example", AUTHGEAR_CLIENT_ID: "fixture" };
   const html = await (await request("/objects/1?lang=zh-Hant", environment)).text();

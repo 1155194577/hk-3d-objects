@@ -61,9 +61,17 @@ function description(object, lang, name) {
     return i < 0 ? "" : raw.slice(parts[i].index + parts[i][0].length, parts[i + 1]?.index).trim();
   };
   const chinese = lang === "zh-Hans" ? section(/簡體|简体/) || toHans(section(/繁體|繁体/)) : section(/繁體|繁体/);
-  const single = parts.length === 0 && /\p{Script=Han}/u.test(raw) === (lang !== "en")
-    ? lang === "zh-Hans" ? toHans(raw) : raw : "";
-  return (lang === "en" ? section(/^EN$/) : chinese) || single || TEXT[lang].objectDesc(name);
+  const labeled = lang === "en" ? section(/^EN$/) : chinese;
+  if (parts.length) return labeled || TEXT[lang].objectDesc(name);
+
+  const paragraphs = raw.split(/(?<=[。！？])\s*|(?<=[.!?])\s+(?=\p{Script=Han})|\r?\n/u);
+  const copy = paragraphs.filter(paragraph => {
+    const han = paragraph.match(/\p{Script=Han}/gu)?.length || 0;
+    const latinWords = paragraph.match(/\p{Script=Latin}+/gu) || [];
+    const english = !han || (latinWords.length >= 3 && latinWords.join("").length > han);
+    return lang === "en" ? english : !english;
+  }).map(paragraph => paragraph.trim()).filter(Boolean).join(" ");
+  return (lang === "zh-Hans" ? toHans(copy) : copy) || TEXT[lang].objectDesc(name);
 }
 
 export const PREVIEW_PATH = /^\/previews\/(?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9._-]+\.(?:jpg|jpeg|png|webp|avif|gif)$/i;
