@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="136" viewBox="0 0 920 136" role="img" aria-labelledby="title">
+  <title id="title">Isometric blue and red HK3D cube against the Hong Kong harbour skyline</title>
+  <rect width="920" height="136" rx="20" fill="#0c1a35"/>
+  <path fill="#13284d" d="M0 100 100 54l71 26 102-47 111 44 87-20 79 30 111-52 75 31 66-24 118 52v21H0Z"/>
+  <path fill="#1c3a66" d="M42 110V84h25v26h15V75h28v35h12V53h25v57h15V68h35v42h14V89h18v21h16V50h35v60h17V70h25v40h15V86h38v24h154V71h33v39h18V88h21V60h29v50h16V39h28v71h16V61h24v49h13V81h19v29h16V67h36v43h15V90h40v20Z"/>
+  <path d="M255 50V38h15v12m386-11V27m-4 4h8M44 118h247m-198 8h228m254-8h289m-234 8h208" fill="none" stroke="#365d91" stroke-width="2" stroke-linecap="round"/>
+  <g fill="#8cb7ff" opacity=".55">
+    <path d="M129 61h11v4h-11zm0 11h11v4h-11zm0 11h11v4h-11zm123-24h21v4h-21zm0 11h21v4h-21zm0 11h21v4h-21zm402-33h12v4h-12zm0 11h12v4h-12zm0 11h12v4h-12zm0 11h12v4h-12zm153-6h20v4h-20zm0 11h20v4h-20z"/>
+    <circle cx="418" cy="29" r="2"/><circle cx="510" cy="32" r="2"/><circle cx="517" cy="101" r="2"/>
+  </g>
+  <ellipse cx="460" cy="116" rx="47" ry="6" fill="#091226" opacity=".65"/>
+  <path d="M460 20 503 44l-43 25-43-25Z" fill="#79bdff"/>
+  <path d="M417 44l43 25v46l-43-25Z" fill="#2563eb"/>
+  <path d="m460 69 43-25v46l-43 25Z" fill="#f04452"/>
+  <path d="m438.5 32 43 24.5M460 20v49m-43-1 43 24 43-24" fill="none" stroke="#fff" stroke-opacity=".2"/>
+</svg>

@@ -1,140 +1,160 @@
-# Hong Kong 3D Objects
+<div align="center">
+  <a href="https://hk3d.johnny-co.tech"><img src="docs/banner.svg" width="760" alt="HK3D cube above the Hong Kong harbour skyline"></a>
+  <h1>Hong Kong 3D Objects</h1>
+  <p>Explore and build 3D models of everyday Hong Kong, from cha chaan teng treasures to MTR trains.</p>
+  <p>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT license"></a>
+    <a href="https://hk3d.johnny-co.tech"><img src="https://img.shields.io/badge/site-live-0f766e" alt="Live site"></a>
+    <a href="https://hk3d.johnny-co.tech/api-docs"><img src="https://img.shields.io/badge/API-REST-2563eb" alt="REST API docs"></a>
+    <a href="https://hk3d.johnny-co.tech/mcp"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-7c3aed" alt="Remote MCP endpoint"></a>
+    <a href="https://github.com/1155194577/hk-3d-objects/actions/workflows/submissions.yml"><img src="https://github.com/1155194577/hk-3d-objects/actions/workflows/submissions.yml/badge.svg" alt="Submission tests status"></a>
+  </p>
+</div>
 
-A public database of Hong Kong 3D assets — street props, cha chaan teng items,
-transport, convenience-store goods and CUHK campus buildings — with a web
-gallery, a REST API and an MCP server so AI clients can search, comment on and
-upload assets for review.
+| [Catalog gallery](https://hk3d.johnny-co.tech/?lang=en) | [Interactive 3D viewer](https://hk3d.johnny-co.tech/?object=34&lang=en) | [Creation studio](https://hk3d.johnny-co.tech/vibe?lang=en) |
+| :---: | :---: | :---: |
+| [![Gallery with Hong Kong street and culture assets](docs/gallery.webp)](docs/gallery.webp) | [![Interactive viewer showing the F2541 Hong Kong fire rescue truck](docs/viewer.webp)](docs/viewer.webp) | [![Creation studio with the minibus stop sign starter model](docs/creator.webp)](docs/creator.webp) |
 
-- Live site: https://hk3d.johnny-co.tech
-- API docs: https://hk3d.johnny-co.tech/api-docs
-- OpenAPI: https://hk3d.johnny-co.tech/openapi.json
-- MCP endpoint: `POST https://hk3d.johnny-co.tech/mcp`
+**Live demos:** [Gallery](https://hk3d.johnny-co.tech) · [Creation studio](https://hk3d.johnny-co.tech/vibe) · [API docs](https://hk3d.johnny-co.tech/api-docs) · [OpenAPI JSON](https://hk3d.johnny-co.tech/openapi.json) · [MCP endpoint](https://hk3d.johnny-co.tech/mcp)
 
-## Layout
+## 30-second quickstart
 
-| Path | What |
-| --- | --- |
-| `web/worker.js` | Cloudflare Worker serving the gallery site (trilingual EN / 繁體 / 簡體, search, submit form, admin portal, terms/privacy). |
-| `api/worker.js` | Cloudflare Worker API: objects, themes, natural-language search, submissions + review, comments, gated downloads, MCP tools. |
-| `api/schema.sql` | D1 schema for objects and submissions (comments/welcome tables are created by the worker). |
-| `mcp/` | Zero-dependency local stdio MCP server (Node ≥ 18) wrapping the public API. |
+**REST API** — public catalog reads do not need a key.
 
-## API quick start
-
-```bash
-curl "https://hk3d.johnny-co.tech/api/v1/objects?limit=5"
-curl "https://hk3d.johnny-co.tech/api/v1/search?q=茶餐廳飲嘢"
-curl "https://hk3d.johnny-co.tech/api/v1/objects/<id>/comments"
+```sh
+curl -fsS 'https://hk3d.johnny-co.tech/api/v1/objects?limit=5'
+curl -fsSG 'https://hk3d.johnny-co.tech/api/v1/search' --data-urlencode 'q=茶餐廳飲嘢'
 ```
 
-Reads need no key. Posting comments and downloading models need a logged-in
-account (Authgear JWT as `Authorization: Bearer <token>`). Uploads go through
-`POST /api/v1/submissions` and are published only after human review.
-Each asset carries its own licence field — check it before commercial use.
-In the gallery, **Show code** copies an embed snippet or the public preview GLB
-URL. It also offers the parametric JSON when the model has source data.
-Submissions can include an optional `source_spec` JSON object as a multipart
-text field, which becomes public when approved. The `/create` editor includes
-it automatically.
+**Claude Code** — connect to the live catalog over Streamable HTTP:
 
-## MCP
-
-Remote (Streamable HTTP):
-
-```bash
+```sh
 claude mcp add --transport http hk-3d-objects https://hk3d.johnny-co.tech/mcp
 ```
 
-Tools: `search_objects`, `natural_search`, `get_object`, `list_themes`,
-`upload_submission`, `list_comments`, `add_comment`.
-See `mcp/README.md` for the local stdio version.
+Try asking Claude to find Hong Kong tram models and report their licenses. See the [MCP guide](mcp/README.md) for Cursor, the full tool list, and the dependency-free local stdio server.
 
-## Deploying your own copy
+**Local development** — with current Node.js LTS and npm. This creates a local-only API config without Workers AI, which otherwise requires Cloudflare credentials even during local development.
 
-Both workers run on Cloudflare Workers. The web worker owns the custom domain
-and forwards `/api/*`, `/openapi.json`, `/mcp`, and `/media/*` to the API
-through the `API` service binding. The API uses D1, private R2 and Workers AI.
+```sh
+git clone https://github.com/1155194577/hk-3d-objects.git
+cd hk-3d-objects
+npm ci --prefix web
+mkdir -p .wrangler
+node -e '
+  const fs = require("node:fs");
+  const config = JSON.parse(fs.readFileSync("api/wrangler.jsonc", "utf8"));
+  delete config.ai;
+  config.main = "../api/worker.js";
+  fs.writeFileSync(".wrangler/api-local.json", JSON.stringify(config));
+'
+npx --yes wrangler d1 execute DB -c .wrangler/api-local.json --local --file api/schema.sql --persist-to "$PWD/.wrangler/state"
+npx --yes wrangler dev -c web/wrangler.jsonc -c .wrangler/api-local.json --local --infer-origin-from-routes=false --persist-to "$PWD/.wrangler/state"
+```
 
-With an authenticated Wrangler CLI, apply the D1 schema **before** deploying
-the API, then deploy the web Worker. The schema is safe to reapply on an
-existing database: it creates the submission quota table and both quota
-indexes if missing, without replacing an existing `vibe_generations` table
-or changing catalog rows. For non-interactive deployment, provide
-`CLOUDFLARE_API_TOKEN` in the environment with D1 Write, Workers Scripts
-Write, and Workers Routes Write permissions for the target account/zone.
+Open [localhost:8787](http://localhost:8787) or call [the local catalog API](http://localhost:8787/api/v1/objects?limit=5). The local database starts empty; the live quickstart hits the populated catalog.
+
+## Features
+
+| Feature | What you can do |
+| --- | --- |
+| Trilingual catalog | Browse in English, Traditional Chinese, or Simplified Chinese; filter by category or theme, or search in everyday language. |
+| In-browser 3D | Orbit and zoom GLB models and open a shareable asset link. |
+| Show code | Copy an embed snippet or the public preview GLB URL; copy parametric JSON when the model includes it. |
+| Live creation studio | Start with a template, adjust model parts, and export a GLB or submit it to the catalog. |
+| REST + MCP | Look up assets, search by keyword or natural language, read comments, and submit models from scripts or AI clients. |
+| Community contributions | Submit a GLB for human review. Posting comments and downloading catalog models require an approved account. |
+
+`POST /api/v1/submissions` accepts an optional `source_spec` JSON object as a multipart text field. The `/create` editor includes it automatically; it becomes public only after approval.
+
+The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`. Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing `/?object=<id>` links still work and advertise the new canonical URL. The sitemap at `/sitemap.xml` is generated from the live catalog.
+
+Submissions accept self-contained GLB v2 models (20 MiB) and optional
+JPG/PNG/WebP previews (5 MiB). Public uploads share a five-attempt rolling
+hourly IP quota across REST and remote MCP; signed-in creator uploads are
+additionally limited by account. Remote MCP accepts GLB URLs only from the
+site, linked asset origin, or comma-separated HTTPS origins configured in
+the API Worker's `SUBMISSION_ASSET_ORIGINS`; use base64 for other sources.
+Authgear reviewers need a verified allowlisted email.
+
+## Architecture
+
+| Component | Role |
+| --- | --- |
+| [Web Worker](web/worker.js) | Serves the catalog, [API docs](https://hk3d.johnny-co.tech/api-docs), and the repository's `/create` page. Forwards `/api`, `/api/*`, `/openapi.json`, `/mcp`, and `/media/*` through the `API` service binding. |
+| [API Worker](api/worker.js) | Implements the REST API, Streamable HTTP MCP, and submission and moderation flows. |
+| [D1 schema](api/schema.sql) and private R2 | The `DB` binding stores catalog records, submissions, and comments. The `BUCKET` binding stores model and preview files, served through the Worker. |
+| Workers AI and Authgear | The `AI` binding supports natural-language search, creator generation, and submission classification. Authgear handles sign-in for account features. |
+
+The screenshots show the live deployment. Its `/vibe` studio is not defined in this checkout; the web Worker here serves its creator at `/create`.
+
+## Self-host on Cloudflare
+
+1. Sign in with `npx wrangler login`. In [api/wrangler.jsonc](api/wrangler.jsonc) and [web/wrangler.jsonc](web/wrangler.jsonc), replace the account ID with yours and set `SITE_ORIGIN` to your web origin. In the web config, replace the production custom-domain route with your own (or remove the route to use `workers.dev`). If you rename the API Worker, update the web config's `API` service binding to match.
+2. Create D1 and private R2 resources. Set `database_name` and `database_id` for the `DB` binding and `bucket_name` for the `BUCKET` binding in the API config to match the resources you create. Keep the API's `ai` binding for Workers AI features, or omit it if you do not want to use Workers AI.
+
+   ```sh
+   npx wrangler d1 create hk-3d-objects --config api/wrangler.jsonc --update-config=false
+   npx wrangler r2 bucket create hk-3d-objects-assets --config api/wrangler.jsonc --update-config=false
+   ```
+
+3. Apply the schema before deploying. It is safe to reapply on existing
+   databases and provisions the submission quota table and indexes without
+   replacing existing quota history or catalog rows:
+
+   ```sh
+   npx wrangler d1 execute DB --remote --file api/schema.sql --config api/wrangler.jsonc
+   ```
+
+   For an existing database initialized before **Show code**, apply the [source-spec migration](api/add-source-spec.sql) once as well:
+
+   ```sh
+   npx wrangler d1 execute DB --remote --file api/add-source-spec.sql --config api/wrangler.jsonc
+   ```
+
+   Then deploy the API before the web Worker. For non-interactive deployment,
+   supply `CLOUDFLARE_API_TOKEN` with D1 Write, Workers Scripts Write, and
+   Workers Routes Write permissions for the target account/zone:
+
+   ```sh
+   npm ci --prefix web
+   npx wrangler deploy --config api/wrangler.jsonc --keep-vars
+   npx wrangler deploy --config web/wrangler.jsonc --keep-vars
+   ```
+
+4. For token-based administration, store `ADMIN_TOKEN` with `npx wrangler secret put ADMIN_TOKEN --config api/wrangler.jsonc`. To enable sign-in, configure `AUTHGEAR_ISSUER`, `AUTHGEAR_CLIENT_ID`, and comma-separated `ADMIN_EMAILS` on both Workers, and register your web origin plus `/admin` as an allowed redirect URL in Authgear. Public catalog reads do not require Authgear.
+
+Welcome emails are optional: configure `AUTHGEAR_WEBHOOK_SECRET`, `WELCOME_FROM`, and either a Cloudflare email binding named `EMAIL` or a `RESEND_API_KEY` secret on the API Worker.
+
+### Seed the catalog
+
+After applying the remote schema, set `CLOUDFLARE_ACCOUNT_ID`, `HK3D_D1_DATABASE_ID`, and a D1 write-scoped `CLOUDFLARE_API_TOKEN` in your environment, then run:
+
+```sh
+node scripts/import-from-api.mjs
+```
+
+The [importer](scripts/import-from-api.mjs) copies public catalog metadata and comments, not model binaries or private account identifiers. The source wins on object-ID conflicts; use a database intended to track that catalog. Imported URLs still point to the source asset host. Keep `LINKED_ASSET_ORIGIN` set on both Workers if you want to support gated downloads from that host; remove it if you are not serving linked assets.
+
+## Contributing
+
+Report bugs or suggest improvements in [GitHub Issues](https://github.com/1155194577/hk-3d-objects/issues). For code changes, open a focused pull request and describe how you verified it. The end-to-end suite defaults to the live site; use `HK3D_BASE_URL` to point it at another deployment with a populated catalog.
 
 ```sh
 npm ci --prefix web
-wrangler d1 execute hk-3d-objects --remote --file api/schema.sql --config api/wrangler.jsonc
-wrangler deploy --config api/wrangler.jsonc --keep-vars
-wrangler deploy --config web/wrangler.jsonc --keep-vars
+node --test tests/submissions.test.mjs tests/seo.mjs
 ```
 
-On an existing database initialized before the **Show code** feature, run
-`wrangler d1 execute hk-3d-objects --remote --file api/add-source-spec.sql --config api/wrangler.jsonc`
-once before deploying the API worker. Fresh databases already have these
-columns from `api/schema.sql`.
-
-Set `ADMIN_TOKEN` as a Wrangler secret on the API worker for token-based
-administration. To enable account features, configure `AUTHGEAR_ISSUER`,
-`AUTHGEAR_CLIENT_ID`, and `ADMIN_EMAILS` on **both** workers and register
-`https://hk3d.johnny-co.tech/admin` as an allowed redirect URI in Authgear.
-Without those settings, public reads and submissions work but sign-in is
-disabled. Set `AUTHGEAR_WEBHOOK_SECRET` and email credentials separately if
-welcome emails are needed.
-
-### Import the public catalog
-
-After applying `api/schema.sql`, run `node scripts/import-from-api.mjs`
-with `CLOUDFLARE_ACCOUNT_ID`, `HK3D_D1_DATABASE_ID`, and
-`CLOUDFLARE_API_TOKEN` in the environment. The script reads the original
-public API at fewer than 60 requests per minute, upserts catalog rows with
-their original IDs, and inserts public comments without private account
-identifiers. Themes are derived from the imported object records. The
-source wins on object-ID conflicts, so only run the importer on a database
-intended to track that catalog.
-
-Imported model and thumbnail URLs stay on the source asset host and retain
-their attribution and licence metadata. Set `LINKED_ASSET_ORIGIN` on both
-workers for gated downloads from that host.
-
-Submissions accept self-contained GLB v2 models (20 MiB) and optional
-JPG/PNG/WebP previews (5 MiB). Public uploads remain enabled and share a
-five-attempt rolling hourly IP quota across REST and remote MCP; signed-in
-creator uploads are additionally limited by account. Remote MCP accepts
-GLB URLs only from the site, linked asset origin, or comma-separated HTTPS
-origins configured in the API Worker's `SUBMISSION_ASSET_ORIGINS`; use base64
-for other sources. Authgear-based reviewers need a verified allowlisted email.
-
-## End-to-end tests
-
-Run the offline submission and review suite with Node.js 24:
+Run the live smoke suite separately:
 
 ```sh
-node --test tests/submissions.test.mjs
+node --test tests/e2e.mjs
 ```
 
-The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`.
-Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing
-`/?object=<id>` links still work and advertise the new canonical URL.
-The sitemap at `/sitemap.xml` is generated from the live catalog.
+Provide `HK3D_PLAYWRIGHT_MODULE` (an installed Playwright module entry point) and optionally `HK3D_CHROME` (a Chrome binary) to run browser checks. Set `HK3D_ADMIN_TOKEN` only against a deployment where temporary test fixtures are allowed, and `HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also check its viewer and download.
 
-```sh
-node --test tests/seo.mjs tests/e2e.mjs
-```
+To contribute a model, use the [submission form](https://hk3d.johnny-co.tech/submit) and include the author, attribution, and license. Only submit work you have permission to share.
 
-The suite defaults to the deployed custom domain (`HK3D_BASE_URL` overrides
-it). Set `HK3D_ADMIN_TOKEN` in the environment to run write checks against a
-deployment where temporary fixtures are allowed; the suite cleans up the
-records it creates. Set `HK3D_PLAYWRIGHT_MODULE` to the installed Playwright
-module entry point and, optionally, `HK3D_CHROME` to a system Chrome executable
-to exercise the gallery and save screenshots under `artifacts/`. Set
-`HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also verify its viewer and
-download.
+## License
 
-## Licence
-
-Code in this repository: MIT. 3D assets served by the live site keep their
-per-asset licence (see each object's `licence` field); some are derived from
-Hong Kong open data (Lands Department / CSDI, attribution required) and some
-depict third-party trademarks for identification only.
+The repository code is [MIT licensed](LICENSE). **Models are not covered by the code license.** Check each model's `licence` field and attribution before reuse, especially for commercial use. Some assets come from Hong Kong open data (including the Lands Department and CSDI) and require attribution; some depict third-party trademarks for identification only.
