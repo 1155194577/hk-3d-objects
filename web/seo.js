@@ -66,7 +66,7 @@ function description(object, lang, name) {
   return (lang === "en" ? section(/^EN$/) : chinese) || single || TEXT[lang].objectDesc(name);
 }
 
-export const PREVIEW_PATH = /^\/previews\/[a-z0-9._-]+\.(?:jpg|jpeg|png|webp|avif|gif)$/i;
+export const PREVIEW_PATH = /^\/previews\/(?:[a-z0-9_-][a-z0-9._-]*\/)*[a-z0-9._-]+\.(?:jpg|jpeg|png|webp|avif|gif)$/i;
 function thumbnailPath(object, site, previewOrigin) {
   try {
     const url = new URL(object.thumbnail_url, site);

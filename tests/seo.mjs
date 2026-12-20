@@ -18,6 +18,30 @@ const env = { API: { fetch: () => Response.json({ objects: entries }) } };
 const request = (path, environment = env) => worker.fetch(new Request("https://worker.example" + path), environment);
 const graph = html => JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1])["@graph"];
 
+test("publishes and serves nested linked thumbnails", async t => {
+  const path = "/previews/cuhk/campus.jpg";
+  const object = { id: 3, category: "campus", name: "Campus hall", thumbnail_url: previewHost + path };
+  const environment = { API: { fetch: () => Response.json({ objects: [object] }) } };
+  const home = await (await request("/", environment)).text();
+  const detail = await (await request("/objects/3", environment)).text();
+  assert.ok(home.includes('<img src="' + path + '"'));
+  assert.ok(detail.includes('<img src="' + path + '"'));
+  assert.equal(graph(detail)[0].image, site + path);
+  assert.ok(detail.includes('<meta property="og:image" content="' + site + path + '">'));
+  assert.ok((await (await request("/sitemap.xml", environment)).text()).includes("<image:loc>" + site + path + "</image:loc>"));
+
+  const upstream = t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(String(url), previewHost + path);
+    return new Response("image", { headers: { "Content-Type": "image/jpeg" } });
+  });
+  const response = await request(path, environment);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/jpeg");
+  assert.equal(await response.text(), "image");
+  assert.equal((await request("/previews/cuhk/%2Fcampus.jpg", environment)).status, 404);
+  assert.equal(upstream.mock.callCount(), 1);
+});
+
 test("renders object metadata, localized headings, breadcrumbs and thumbnails on the canonical host", async () => {
   const english = await (await request("/objects/1")).text();
   assert.ok(english.includes('<link rel="canonical" href="' + site + '/objects/1">'));
