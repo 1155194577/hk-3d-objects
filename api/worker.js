@@ -856,12 +856,30 @@ async function fetchGlbUrl(rawUrl) {
     if (redirects >= 5) throw new Error("too many glb_url redirects");
     u = new URL(location, u);
   }
-  if (!r.ok) throw new Error("fetching glb_url failed: HTTP " + r.status);
+  if (!r.ok) {
+    await r.body?.cancel();
+    throw new Error("fetching glb_url failed: HTTP " + r.status);
+  }
   const len = Number(r.headers.get("content-length") || 0);
-  if (len > MAX_GLB) throw new Error("GLB too large (max 20MB)");
-  const buf = await r.arrayBuffer();
-  if (buf.byteLength > MAX_GLB) throw new Error("GLB too large (max 20MB)");
-  return buf;
+  if (len > MAX_GLB) {
+    await r.body?.cancel();
+    throw new Error("GLB too large (max 20MB)");
+  }
+  if (!r.body) return new ArrayBuffer(0);
+  let total = 0;
+  const chunks = [];
+  for await (const chunk of r.body) {
+    total += chunk.byteLength;
+    if (total > MAX_GLB) throw new Error("GLB too large (max 20MB)");
+    chunks.push(chunk);
+  }
+  const buffer = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return buffer.buffer;
 }
 async function mcpCallTool(req, env, name, args) {
   args = args || {};
