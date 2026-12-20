@@ -50,6 +50,20 @@ h1 .blue{color:#2563eb;display:block}
 .card h3{margin:12px 0 4px;font-size:17px}.en{color:#94a3b8;font-size:13px}
 .tag{display:inline-block;background:#f1f5f9;border-radius:99px;padding:2px 9px;font-size:12px;margin:6px 4px 0 0;color:#475569}
 .tag.real{background:#dbeafe;color:#1d4ed8;font-weight:700}
+.card .code-actions{margin-top:12px}.code-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:14px 0}
+.code-button,.code-tab{font:inherit;font-size:14px;font-weight:650;background:#fff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:9px;padding:7px 12px;cursor:pointer}
+.code-button:hover,.code-tab:hover{background:#eff6ff}
+#codeDialog{width:min(760px,calc(100% - 32px));max-height:calc(100% - 32px);border:1px solid #e2e8f0;border-radius:18px;padding:clamp(16px,4vw,24px);color:#0b1220;overscroll-behavior:contain}
+#codeDialog::backdrop{background:rgba(15,23,42,.65)}
+body:has(#codeDialog[open]){overflow:hidden}
+.code-header,.code-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.code-header h2{margin:0}.code-object{margin:4px 0 18px;color:#475569;overflow-wrap:anywhere}
+.code-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.code-tab[aria-selected=true]{background:#2563eb;color:#fff;border-color:#2563eb}
+.code-pane{background:#0f172a;color:#f1f5f9;border-radius:12px;padding:12px}
+.code-toolbar{justify-content:flex-end;min-height:34px}.code-toolbar .code-button{border:0}
+.code-pane pre{margin:0;padding:8px;max-height:46vh;overflow:auto;overscroll-behavior:contain;font-size:13px;line-height:1.55;tab-size:2}
+.code-status{font-size:13px;margin:0}
 body.modal-open{overflow:hidden}
 .modal{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:100;overscroll-behavior:contain}
 .box{background:#fff;max-width:640px;width:100%;border-radius:18px;padding:22px;max-height:90vh;overflow:auto;overscroll-behavior:contain}
@@ -116,6 +130,7 @@ body.admin-page .adminwrap{max-width:1100px}
 <div class="modal" id="modal"><div class="box" id="box"></div></div>
 <div class="modal" id="authModal"><div class="box" id="authBox"></div></div>
 <div class="modal" id="shareModal"><div class="box" id="shareBox"></div></div>
+<dialog id="codeDialog" aria-labelledby="codeTitle"></dialog>
 <script>
 const API="https://hk-3d-objects-api.taigu3103.workers.dev";
 const ICON={transport:"🚕",food:"🧋",street:"🏮",culture:"🀄",buildings:"🏢",convenience:"🏪"};
@@ -135,6 +150,7 @@ const I18N={
  statAssets:"3D assets",statCategories:"Categories",statThemes:"Themes",statGlb:"Real GLB models",
  count:"Showing {shown} of {total}",noResults:"No results. Try another keyword.",
  real3d:"Real 3D",
+ showCode:"Show code",copyCode:"Copy",codeCopied:"Copied!",codeCopyFail:"Copy failed. Select the code to copy it manually.",directGlb:"Direct GLB URL",parametricJson:"Parametric JSON",codeUnavailable:"No model file is available yet.",
  footer:"Objects tagged “Real 3D” can be dragged to rotate, zoomed and downloaded as GLB. The Black & White milk tea cup is a real scan, the fire truck is a stylised reconstruction, and most others are stylised procedural models, not scan-accurate. API: hk-3d-objects-api.taigu3103.workers.dev",
  fullscreen:"⛶ Fullscreen",exitFullscreen:"✕ Exit fullscreen",downloadGlb:"Download GLB",downloadUsdz:"Download USDZ (iPhone AR)",
  noModel:"No model file yet — preview placeholder",
@@ -171,6 +187,7 @@ const I18N={
  fullscreen:"⛶ 全螢幕",exitFullscreen:"✕ 退出全螢幕",downloadGlb:"下載 GLB",downloadUsdz:"下載 USDZ（iPhone AR）",
  noModel:"未有模型檔案，暫為預覽佔位",
  author:"作者",licence:"授權",tags:"標籤",close:"關閉",loadFail:"載入失敗：",signTitle:"自訂路牌文字",signEn:"英文名",signZh:"中文名",signLeft:"左邊號碼",signRight:"右邊號碼",signApply:"套用到 3D 預覽",signNote:"只改預覽：下載嘅 GLB 保持原字。要自訂檔案用 build.py 重新生成。",
+ showCode:"顯示程式碼",copyCode:"複製",codeCopied:"已複製！",codeCopyFail:"複製失敗，請選取程式碼後手動複製。",directGlb:"GLB 直接連結",parametricJson:"參數化 JSON",codeUnavailable:"暫未有模型檔案。",
  share:"分享",shareAsset:"分享呢件資產",shareSite:"分享呢個網站",copyLink:"複製連結",copied:"已複製連結",igCopied:"已複製連結，貼去 Instagram 就得",copyFail:"複製失敗，請手動複製連結",moreShare:"更多",submit:"提交",login:"登入",logout:"登出",adminLink:"管理",submitTitle:"提交 3D 資產",submitNote:"提交會先經審核才公開。只可上載你自己製作或有權分享的模型。",
  fName:"名稱（英文）",fTitleZh:"名稱（中文）",fCategory:"類別",fThemes:"主題",fDesc:"描述",fTags:"標籤（逗號分隔）",fAuthor:"作者",fLicence:"授權",fModel:"GLB 模型檔案（最大 20MB）",fPreview:"預覽圖 JPG/PNG/WebP（最大 5MB，可選）",
  submitSend:"提交審核",submitting:"上載中…",submitOk:"已提交！審核後會公開。",submitFail:"提交失敗：",terms:"服務條款",privacy:"私隱政策",createAccount:"加入 Beta waitlist",waitlistPending:"Beta waitlist 審核中",waitlistApproved:"Beta 會員",waitlistNote:"你已加入 Beta waitlist。管理員批准後先可以用下載、留言同 AI 整物件。",haveAccount:"我已有帳戶",loginRequired:"登入先可以下載",loginRequiredNote:"Beta waitlist：建立帳戶加入等候名單，管理員批准後先可以下載。",agreeA:"我同意",agreeAnd:"及",agreeB:"。",downloading:"準備下載中…",downloadFail:"下載失敗：",comments:"留言",commentEmpty:"未有留言，做第一個！",commentPlaceholder:"寫低你嘅留言…",commentPost:"發表留言",commentLogin:"登入先可以留言",commentPosting:"發表中…",commentFail:"留言失敗：",commentDelete:"刪除",commentCount:"{n} 則留言",
@@ -234,6 +251,7 @@ const I18N={
  fullscreen:"⛶ 全屏",exitFullscreen:"✕ 退出全屏",downloadGlb:"下载 GLB",downloadUsdz:"下载 USDZ（iPhone AR）",
  noModel:"暂无模型文件，仅为预览占位",
  author:"作者",licence:"授权",tags:"标签",close:"关闭",loadFail:"加载失败：",signTitle:"自定义路牌文字",signEn:"英文名",signZh:"中文名",signLeft:"左边号码",signRight:"右边号码",signApply:"应用到 3D 预览",signNote:"只改预览：下载的 GLB 保持原字。要自定义文件用 build.py 重新生成。",
+ showCode:"显示代码",copyCode:"复制",codeCopied:"已复制！",codeCopyFail:"复制失败，请选中代码后手动复制。",directGlb:"GLB 直接链接",parametricJson:"参数化 JSON",codeUnavailable:"暂时没有模型文件。",
  share:"分享",shareAsset:"分享这件资产",shareSite:"分享这个网站",copyLink:"复制链接",copied:"已复制链接",igCopied:"已复制链接，贴到 Instagram 即可",copyFail:"复制失败，请手动复制链接",moreShare:"更多",submit:"提交",login:"登录",logout:"登出",adminLink:"管理",submitTitle:"提交 3D 资产",submitNote:"提交会先经审核才公开。只可上传你自己制作或有权分享的模型。",
  fName:"名称（英文）",fTitleZh:"名称（中文）",fCategory:"类别",fThemes:"主题",fDesc:"描述",fTags:"标签（逗号分隔）",fAuthor:"作者",fLicence:"授权",fModel:"GLB 模型文件（最大 20MB）",fPreview:"预览图 JPG/PNG/WebP（最大 5MB，可选）",
  submitSend:"提交审核",submitting:"上传中…",submitOk:"已提交！审核后会公开。",submitFail:"提交失败：",terms:"服务条款",privacy:"隐私政策",createAccount:"加入 Beta waitlist",waitlistPending:"Beta waitlist 审核中",waitlistApproved:"Beta 会员",waitlistNote:"你已加入 Beta waitlist。管理员批准后才可使用下载、留言和 AI 做物件。",haveAccount:"我已有账户",loginRequired:"登录后才可下载",loginRequiredNote:"Beta waitlist：创建账户加入等候名单，管理员批准后才可下载。",agreeA:"我同意",agreeAnd:"及",agreeB:"。",downloading:"准备下载中…",downloadFail:"下载失败：",comments:"留言",commentEmpty:"暂无留言，来做第一个！",commentPlaceholder:"写下你的留言…",commentPost:"发表留言",commentLogin:"登录后才可留言",commentPosting:"发表中…",commentFail:"留言失败：",commentDelete:"删除",commentCount:"{n} 条留言",
@@ -428,7 +446,7 @@ function render(){
     return !qv||(x.name+" "+x.title_zh+" "+(legacyTitle(x)||"")+" "+x.tags+" "+x.themes).toLowerCase().includes(qv);
   });
   count.textContent=fmt(d.count,{total:nlResults?nlResults.length:all.length,shown:list.length});
-  grid.innerHTML=list.map(x=>'<article class="card" onclick="openObj('+x.id+')"><div class="thumb">'+(x.thumbnail_url?'<img src="'+esc(x.thumbnail_url)+'" alt="'+esc(objName(x))+' 3D model" loading="lazy" decoding="async">':(ICON[x.category]||"🧊"))+'</div><h3><a href="/?object='+x.id+'" onclick="event.preventDefault();event.stopPropagation();openObj('+x.id+')" style="color:inherit;text-decoration:none">'+esc(objName(x))+'</a></h3>'+(isGlb(x)?'<span class="tag real">'+esc(d.real3d)+'</span>':"")+objectTagLabels(x).map(label=>'<span class="tag">'+esc(label)+"</span>").join("")+"</article>").join("")||"<p>"+esc(d.noResults)+"</p>";
+  grid.innerHTML=list.map(x=>'<article class="card" onclick="openObj('+x.id+')"><div class="thumb">'+(x.thumbnail_url?'<img src="'+esc(x.thumbnail_url)+'" alt="'+esc(objName(x))+' 3D model" loading="lazy" decoding="async">':(ICON[x.category]||"🧊"))+'</div><h3><a href="/?object='+x.id+'" onclick="event.preventDefault();event.stopPropagation();openObj('+x.id+')" style="color:inherit;text-decoration:none">'+esc(objName(x))+'</a></h3>'+(isGlb(x)?'<span class="tag real">'+esc(d.real3d)+'</span>':"")+objectTagLabels(x).map(label=>'<span class="tag">'+esc(label)+"</span>").join("")+'<div class="code-actions">'+codeButton(x,d)+'</div></article>').join("")||"<p>"+esc(d.noResults)+"</p>";
 }
 function syncModalLock(){const anyOpen=[modal,submitModal,authModal,shareModal].some(m=>m&&m.style.display==="flex");document.body.classList.toggle("modal-open",anyOpen);}
 
@@ -487,12 +505,149 @@ function shareBarHTML(id,title){
   +(navigator.share?'<button type="button" class="shareicon native" data-share="native" aria-label="'+esc(d.moreShare)+'" title="'+esc(d.moreShare)+'">'+BRAND_ICONS.native+'</button>':"")
   +'</div><p class="sharemsg" aria-live="polite"></p></div>';
 }
+async function copyText(text,root=document.body){
+  try{await navigator.clipboard.writeText(text);return true;}
+  catch(e){}
+  const active=document.activeElement,ta=document.createElement("textarea");
+  ta.value=text;ta.readOnly=true;ta.style.position="fixed";ta.style.opacity="0";
+  root.appendChild(ta);
+  try{ta.select();return document.execCommand("copy");}
+  catch(e){return false;}
+  finally{ta.remove();active?.focus({preventScroll:true});}
+}
 async function copyShareLink(url,msg,okText){
   const d=t();
-  try{await navigator.clipboard.writeText(url);msg.textContent=okText||d.copied;return;}
-  catch(e){}
-  try{const ta=document.createElement("textarea");ta.value=url;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();const ok=document.execCommand("copy");ta.remove();msg.textContent=ok?(okText||d.copied):d.copyFail;}
-  catch(e){msg.textContent=d.copyFail;}
+  msg.textContent=await copyText(url)?(okText||d.copied):d.copyFail;
+}
+function codeButton(x,d){
+  return '<button type="button" class="code-button" aria-haspopup="dialog" onclick="event.stopPropagation();openCode('+x.id+')">'+esc(d.showCode)+'</button>';
+}
+function modelSnippets(x,d){
+  let url;
+  try{if(isGlb(x))url=new URL(x.model_url,location.origin);}catch(e){}
+  const tabs=[];
+  if(url&&(url.protocol==="https:"||url.protocol==="http:")){
+    const jsUrl=JSON.stringify(url.href),nl=String.fromCharCode(10),endScript="<"+"/script>";
+    tabs.push(
+      ["HTML <model-viewer>",[
+        "<!doctype html>",
+        '<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js">'+endScript,
+        '<model-viewer',
+        '  src="'+esc(url.href)+'"',
+        '  alt="'+esc(objName(x))+'"',
+        '  style="width: 100%; height: 400px"',
+        '  camera-controls auto-rotate></model-viewer>',
+      ].join(nl)],
+      ["Three.js GLTFLoader",[
+        "<!doctype html>",
+        '<div id="model" style="width: 100%; height: 400px"></div>',
+        '<script type="importmap">',
+        '{ "imports": {',
+        '  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",',
+        '  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"',
+        '} }',
+        endScript,
+        '<script type="module">',
+        '  import * as THREE from "three";',
+        '  import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";',
+        '  import { OrbitControls } from "three/addons/controls/OrbitControls.js";',
+        '',
+        '  const host = document.querySelector("#model");',
+        '  const scene = new THREE.Scene();',
+        '  scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 2));',
+        '  const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);',
+        '  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });',
+        '  host.append(renderer.domElement);',
+        '  const controls = new OrbitControls(camera, renderer.domElement);',
+        '  const resize = () => {',
+        '    camera.aspect = host.clientWidth / host.clientHeight;',
+        '    camera.updateProjectionMatrix();',
+        '    renderer.setSize(host.clientWidth, host.clientHeight, false);',
+        '  };',
+        '  resize();',
+        '  new ResizeObserver(resize).observe(host);',
+        '  const { scene: model } = await new GLTFLoader().loadAsync('+jsUrl+');',
+        '  scene.add(model);',
+        '  const bounds = new THREE.Box3().setFromObject(model);',
+        '  const sphere = bounds.getBoundingSphere(new THREE.Sphere());',
+        '  const fov = THREE.MathUtils.degToRad(camera.fov) / 2;',
+        '  const distance = (sphere.radius || 1) * 1.15 / Math.sin(Math.min(fov, Math.atan(Math.tan(fov) * camera.aspect)));',
+        '  controls.target.copy(sphere.center);',
+        '  camera.position.copy(sphere.center).add(new THREE.Vector3(1, 0.6, 1).normalize().multiplyScalar(distance));',
+        '  camera.near = distance / 100;',
+        '  camera.far = distance * 100;',
+        '  camera.updateProjectionMatrix();',
+        '  controls.update();',
+        '  renderer.setAnimationLoop(() => renderer.render(scene, camera));',
+        endScript,
+      ].join(nl)],
+      ["React Three Fiber",[
+        '// npm install three @react-three/fiber @react-three/drei',
+        'import { Suspense } from "react";',
+        'import { Canvas } from "@react-three/fiber";',
+        'import { Bounds, OrbitControls, useGLTF } from "@react-three/drei";',
+        '',
+        'function Model() {',
+        '  const { scene } = useGLTF('+jsUrl+');',
+        '  return <primitive object={scene} />;',
+        '}',
+        '',
+        'export default function ModelViewer() {',
+        '  return (',
+        '    <Canvas style={{ width: "100%", height: 400 }} camera={{ position: [3, 2, 3] }}>',
+        '      <hemisphereLight args={[0xffffff, 0x888888, 2]} />',
+        '      <OrbitControls makeDefault />',
+        '      <Suspense fallback={null}>',
+        '        <Bounds fit clip observe margin={1.2}><Model /></Bounds>',
+        '      </Suspense>',
+        '    </Canvas>',
+        '  );',
+        '}',
+      ].join(nl)],
+      [d.directGlb,url.href]);
+  }
+  try{
+    const spec=typeof x.source_spec==="string"?JSON.parse(x.source_spec):x.source_spec;
+    if(spec&&typeof spec==="object"&&!Array.isArray(spec))tabs.push([d.parametricJson,JSON.stringify(spec,null,2)]);
+  }catch(e){}
+  return tabs;
+}
+function openCode(id){
+  const x=all.find(o=>o.id===id);
+  if(!x)return;
+  const d=t(),dialog=document.getElementById("codeDialog"),snippets=modelSnippets(x,d);
+  dialog.innerHTML='<div class="code-header"><h2 id="codeTitle">'+esc(d.showCode)+'</h2><form method="dialog"><button class="code-button">'+esc(d.close)+'</button></form></div>'
+    +'<p class="code-object">'+esc(objName(x))+'</p>'
+    +(snippets.length?'<div class="code-tabs" role="tablist" aria-label="'+esc(d.showCode)+'">'+snippets.map(([label],i)=>
+      '<button type="button" class="code-tab" role="tab" id="codeTab'+i+'" aria-controls="codePane">'+esc(label)+'</button>').join("")
+      +'</div><div class="code-pane" id="codePane" role="tabpanel"><div class="code-toolbar"><p class="code-status" role="status"></p><button type="button" class="code-button" id="copyCode">'+esc(d.copyCode)+'</button></div><pre tabindex="0"><code></code></pre></div>'
+      :'<p>'+esc(d.codeUnavailable)+'</p>');
+  const tabs=[...dialog.querySelectorAll('[role="tab"]')];
+  if(tabs.length){
+    const pane=dialog.querySelector("#codePane"),code=pane.querySelector("code"),status=pane.querySelector("[role=status]");
+    let active=0,revision=0;
+    const select=i=>{
+      active=i;revision++;
+      tabs.forEach((tab,index)=>{tab.setAttribute("aria-selected",String(index===i));tab.tabIndex=index===i?0:-1;});
+      pane.setAttribute("aria-labelledby",tabs[i].id);
+      code.textContent=snippets[i][1];status.textContent="";
+      code.parentElement.scrollTo(0,0);
+    };
+    tabs.forEach((tab,i)=>{
+      tab.addEventListener("click",()=>select(i));
+      tab.addEventListener("keydown",e=>{
+        const targets={ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1};
+        if(!Object.hasOwn(targets,e.key))return;
+        e.preventDefault();select(targets[e.key]);tabs[targets[e.key]].focus();
+      });
+    });
+    pane.querySelector("#copyCode").addEventListener("click",async()=>{
+      const current=revision,ok=await copyText(snippets[active][1],dialog);
+      if(current===revision)status.textContent=ok?d.codeCopied:d.codeCopyFail;
+    });
+    select(0);
+  }
+  dialog.showModal();
 }
 function bindShareBar(root,id,title){
   const bar=root.querySelector(".sharebar");if(!bar)return;
@@ -575,9 +730,9 @@ function openObj(id){
   try{const u=new URL(location.href);u.searchParams.set("object",id);u.searchParams.set("lang",lang);history.replaceState(null,"",u);}catch(e){}
   const hasGlb=isGlb(x);
   const viewer=hasGlb?'<div class="viewer"><model-viewer src="'+esc(x.model_url)+'" poster="'+esc(x.thumbnail_url||"")+'" loading="eager" reveal="auto" camera-controls autoplay auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none" camera-orbit="35deg 62deg auto" min-camera-orbit="auto 5deg auto" max-camera-orbit="auto 175deg auto" exposure="1.8" environment-image="neutral" shadow-intensity="0.6" shadow-softness="0.8" tone-mapping="neutral" alt="'+esc(objName(x))+'"></model-viewer><button type="button" class="fsbtn" id="fsBtn" aria-label="'+esc(d.fullscreen)+'">'+esc(d.fullscreen)+'</button></div>':'<div class="viewer"><div class="spin">'+(ICON[x.category]||"🧊")+'</div><div>'+esc(d.noModel)+'</div></div>';
-  const download=canDownload(x)?'<p><button type="button" class="dlbtn" data-download="glb">'+esc(d.downloadGlb)+'</button>'+(legacyNames[x.id]===x.name&&x.id===33?' · <button type="button" class="dlbtn" data-download="usdz">'+esc(d.downloadUsdz)+'</button>':"")+'</p>':"";
+  const download=canDownload(x)?'<button type="button" class="dlbtn" data-download="glb">'+esc(d.downloadGlb)+'</button>'+(legacyNames[x.id]===x.name&&x.id===33?'<button type="button" class="dlbtn" data-download="usdz">'+esc(d.downloadUsdz)+'</button>':""):"";
   const tagText=String(x.tags||"").split(",").filter(Boolean).map(tag=>d.tagLabels[tag]||tag).join(lang==="en"?", ":"、");
-  box.innerHTML=viewer+download+(hasGlb?'<p class="hint" id="dlMsg"></p>':"")+signCustomizer(x,d)+'<h2>'+esc(objName(x))+'</h2><p class="en">'+esc(catLabel(x.category))+'</p><p>'+esc(objDesc(x))+'</p><p class="en">'+esc(d.author)+(lang==="en"?": ":"：")+esc(d.authors[x.author]||x.author||"-")+"<br>"+esc(d.licence)+(lang==="en"?": ":"：")+esc(d.licences[x.licence]||x.licence||"-")+"<br>"+esc(d.tags)+(lang==="en"?": ":"：")+esc(tagText||"-")+'</p>'+shareBarHTML(x.id,objName(x))+commentsHTML(x,d)+'<button class="closebtn" onclick="closeObj()">'+esc(d.close)+'</button>';
+  box.innerHTML=viewer+'<div class="code-actions">'+codeButton(x,d)+download+'</div>'+(hasGlb?'<p class="hint" id="dlMsg"></p>':"")+signCustomizer(x,d)+'<h2>'+esc(objName(x))+'</h2><p class="en">'+esc(catLabel(x.category))+'</p><p>'+esc(objDesc(x))+'</p><p class="en">'+esc(d.author)+(lang==="en"?": ":"：")+esc(d.authors[x.author]||x.author||"-")+"<br>"+esc(d.licence)+(lang==="en"?": ":"：")+esc(d.licences[x.licence]||x.licence||"-")+"<br>"+esc(d.tags)+(lang==="en"?": ":"：")+esc(tagText||"-")+'</p>'+shareBarHTML(x.id,objName(x))+commentsHTML(x,d)+'<button class="closebtn" onclick="closeObj()">'+esc(d.close)+'</button>';
   modal.style.display="flex";
   syncModalLock();
   bindShareBar(box,x.id,objName(x));
@@ -2413,19 +2568,21 @@ async function openPanel(){
   if(!authToken()){ showGate(); return; }
   if(!currentSpec) return;
   const d = t();
+  const spec = structuredClone(currentSpec), filename = fileSlug();
   const glb = await exportGlbBlob();
   const preview = await new Promise(res=>renderer.domElement.toBlob(res,"image/png"));
   const fields = {
-    name: currentSpec.name, title_zh: currentSpec.name_zh,
-    category: currentSpec.category, themes: "", description: d.descDefault,
+    name: spec.name, title_zh: spec.name_zh,
+    category: spec.category, themes: "", description: d.descDefault,
     tags: "vibe-coded, procedural, parametric", author: (()=>{try{const u=JSON.parse(localStorage.getItem("hk3d-user")||sessionStorage.getItem("hk3d-user")||"{}");return u.name||(u.email||"").split("@")[0]||"";}catch(e){return "";}})(), licence: "CC BY 4.0",
   };
   const payloadText = ()=>[
     "POST https://hk-3d-objects-api.taigu3103.workers.dev/api/submissions",
     "Content-Type: multipart/form-data", "",
     ...Object.entries(fields).map(([k,v])=>k+": "+v),
-    "model: "+fileSlug()+".glb ("+glb.size+" bytes, max 20MB)",
-    "preview: "+fileSlug()+".png ("+(preview?preview.size:0)+" bytes, max 5MB)",
+    "source_spec: "+JSON.stringify(spec),
+    "model: "+filename+".glb ("+glb.size+" bytes, max 20MB)",
+    "preview: "+filename+".png ("+(preview?preview.size:0)+" bytes, max 5MB)",
     "website: (honeypot, empty)",
   ].join(String.fromCharCode(10));
   $("panelBox").innerHTML =
@@ -2466,8 +2623,9 @@ async function openPanel(){
       const fd=new FormData();
       Object.entries(fields).forEach(([k,v])=>fd.append(k,v));
       fd.append("website","");
-      fd.append("model",glb,fileSlug()+".glb");
-      if(preview)fd.append("preview",preview,fileSlug()+".png");
+      fd.append("source_spec",JSON.stringify(spec));
+      fd.append("model",glb,filename+".glb");
+      if(preview)fd.append("preview",preview,filename+".png");
       const r=await fetch(SUBMIT_API,{method:"POST",headers:{Authorization:"Bearer "+authToken()},body:fd});
       if(r.status===401){ $("confirmBtn").disabled=false; showGate(); return; }
       const data=await r.json().catch(()=>({}));
