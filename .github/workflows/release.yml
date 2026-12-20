@@ -112,10 +112,21 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             TAG_SHA="$(git rev-parse --verify "refs/tags/${TAG}^{commit}" 2>/dev/null || true)"
             if [ -n "$TAG_SHA" ] && [ "$TAG_SHA" != "$TARGET_SHA" ]; then
-              echo "Release ${TAG} already exists for commit ${TAG_SHA}; refusing to overwrite with ${TARGET_SHA}." >&2
+              echo "Release ${TAG} already exists for commit ${TAG_SHA}; refusing to modify from ${TARGET_SHA}." >&2
               exit 1
             fi
-            echo "Release ${TAG} already exists for ${TARGET_SHA}; skipping release asset overwrite."
+            EXISTING_ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+            MISSING=()
+            for f in "$TARBALL" "SHA256SUMS.txt"; do
+              if ! printf '%s\n' "$EXISTING_ASSETS" | grep -qxF "$f"; then
+                MISSING+=("dist/${f}")
+              fi
+            done
+            if [ "${#MISSING[@]}" -gt 0 ]; then
+              gh release upload "$TAG" "${MISSING[@]}"
+            else
+              echo "Release ${TAG} already has all assets for ${TARGET_SHA}."
+            fi
           else
             RELEASE_ARGS=(
               --target "$TARGET_SHA"
