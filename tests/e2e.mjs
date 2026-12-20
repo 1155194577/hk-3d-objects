@@ -375,6 +375,12 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   const replacement = new FormData();
   replacement.set("model", file(model, "model/gltf-binary"), "new.glb");
   assert.deepEqual(JSON.parse((await data(path, 200, authed("PATCH", { source_spec: sourceSpec }))).object.source_spec), sourceSpec);
+  const unchanged = (await data(path, 200, authed("PUT", { model_url: created.model_url }))).object;
+  assert.deepEqual(JSON.parse(unchanged.source_spec), sourceSpec);
+  const changedUrl = "https://example.org/replacement.glb";
+  assert.equal((await data(path, 200, authed("PATCH", { model_url: changedUrl }))).object.source_spec, null);
+  const withReplacement = (await data(path, 200, authed("PATCH", { model_url: created.model_url, source_spec: sourceSpec }))).object;
+  assert.deepEqual(JSON.parse(withReplacement.source_spec), sourceSpec);
   const updated = (await data(path + "/files", 200, { method: "POST", token: admin, body: replacement })).object;
   assert.equal(updated.source_spec, null);
   assert.deepEqual(Buffer.from(await (await request(new URL(updated.model_url).pathname, 200)).arrayBuffer()), model);

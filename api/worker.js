@@ -1806,13 +1806,18 @@ export default class extends WorkerEntrypoint {
       const obj = clean(await req.json().catch(() => ({})));
       const err = validate(obj, true);
       if (err) return json({ error: err }, 400);
-      if("model_url" in obj&&!("source_spec" in obj))obj.source_spec=null;
       const cols = FIELDS.filter((f) => f in obj);
       if (!cols.length) return json({ error: "nothing to update" }, 400);
+      const sets = cols.map((c) => `${c} = ?`);
+      const values = cols.map((c) => obj[c]);
+      if ("model_url" in obj && !("source_spec" in obj)) {
+        sets.push("source_spec = CASE WHEN model_url IS NOT ? THEN NULL ELSE source_spec END");
+        values.push(obj.model_url);
+      }
       const res = await env.DB.prepare(
-        `UPDATE objects SET ${cols.map((c) => `${c} = ?`).join(",")},
+        `UPDATE objects SET ${sets.join(",")},
          updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-      ).bind(...cols.map((c) => obj[c]), id).run();
+      ).bind(...values, id).run();
       if (!res.meta.changes) return json({ error: "not found" }, 404);
       const fresh = await env.DB.prepare("SELECT * FROM objects WHERE id=?").bind(id).first();
       return json({ ok: true, object: fresh });
