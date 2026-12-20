@@ -7,6 +7,8 @@
 // Model files: store the model URL in D1. Upload the GLB/OBJ itself to R2
 // (R2 is not yet enabled on the account) or any public host, then paste its URL.
 
+import { WorkerEntrypoint } from "cloudflare:workers";
+
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS",
@@ -1247,8 +1249,15 @@ async function vibeGenerate(env,prompt,spec,lang,mode){
   return null;
 }
 
-export default {
-  async fetch(req, env) {
+export default class extends WorkerEntrypoint {
+  async countAttribution(body) {
+    const channel = cleanSlug(body.channel, "");
+    if (!ATTRIBUTION_CHANNELS.includes(channel)) return;
+    await recordAttribution(this.env, channel, cleanSlug(body.campaign, "temple"), cleanSlug(body.destination, "temple"));
+  }
+
+  async fetch(req) {
+    const env = this.env;
     const url = new URL(req.url);
     const API_ORIGIN = env.SITE_ORIGIN || url.origin;
     const WEB_ORIGIN = API_ORIGIN;
@@ -1347,14 +1356,7 @@ export default {
     // ---- Attribution: click counter (web /go redirect) + admin traction ----
     if (path === "/api/attribution/click") {
       if (req.method !== "POST") return json({ error: "method not allowed" }, 405, { Allow: "POST, OPTIONS" });
-      if (req.headers.get("X-HK3D-Internal") !== "go-redirect") return json({ error: "unauthorized" }, 401);
-      const body = await req.json().catch(() => ({}));
-      const channel = cleanSlug(body.channel, "");
-      if (!ATTRIBUTION_CHANNELS.includes(channel)) return json({ error: "unknown channel" }, 400);
-      const campaign = cleanSlug(body.campaign, "temple");
-      const destination = cleanSlug(body.destination, "temple");
-      await recordAttribution(env, channel, campaign, destination);
-      return json({ ok: true }, 200, { "Cache-Control": "private, no-store" });
+      return json({ error: "unauthorized" }, 401);
     }
     if (path === "/api/admin/attribution") {
       if (req.method !== "GET") return json({ error: "method not allowed" }, 405, { Allow: "GET, OPTIONS" });
@@ -1769,5 +1771,5 @@ export default {
     }
     return json({ error: "method not allowed" }, 405,
       { Allow: id ? "GET, HEAD, PUT, PATCH, DELETE, OPTIONS" : "GET, HEAD, POST, OPTIONS" });
-  },
-};
+  }
+}

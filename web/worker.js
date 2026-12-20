@@ -3511,8 +3511,7 @@ export default { async fetch(request,env,ctx){
    const isBot=/bot|crawler|spider|preview|facebookexternalhit|twitterbot|slackbot|discordbot|telegrambot|whatsapp/.test(ua);
    if(request.method==="GET"&&!isBot){
      const log=async()=>{try{
-       const init={method:"POST",headers:{"Content-Type":"application/json","X-HK3D-Internal":"go-redirect"},body:JSON.stringify({channel,campaign,destination})};
-       await env.API.fetch("https://api/api/attribution/click",init);
+       await env.API.countAttribution({channel,campaign,destination});
      }catch(e){}};
      if(ctx&&ctx.waitUntil)ctx.waitUntil(log());else await log();
    }
