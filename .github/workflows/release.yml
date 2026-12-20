@@ -106,7 +106,12 @@ jobs:
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/${TARBALL}" dist/SHA256SUMS.txt --clobber
+            TAG_SHA="$(git rev-parse --verify "refs/tags/${TAG}^{commit}" 2>/dev/null || true)"
+            if [ -n "$TAG_SHA" ] && [ "$TAG_SHA" != "$TARGET_SHA" ]; then
+              echo "Release ${TAG} already exists for commit ${TAG_SHA}; refusing to overwrite with ${TARGET_SHA}." >&2
+              exit 1
+            fi
+            echo "Release ${TAG} already exists for ${TARGET_SHA}; skipping release asset overwrite."
           else
             gh release create "$TAG" \
               "dist/${TARBALL}" dist/SHA256SUMS.txt \
