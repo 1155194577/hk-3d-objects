@@ -1650,18 +1650,30 @@ export default class extends WorkerEntrypoint {
       if(!row) return json({ error: "not found" }, 404);
       const format=(url.searchParams.get("format")||"glb").toLowerCase();
       if(!["glb","usdz"].includes(format)) return json({ error: "format must be glb or usdz" }, 400);
-      let modelUrl=String(row.model_url||"");
-      if(format==="usdz") modelUrl=modelUrl.replace(/\.glb$/i,".usdz");
-      if(!modelUrl.startsWith(PUBLIC_R2+"/")) return json({ error: "no downloadable file for this object" }, 404);
-      const key=decodeURIComponent(modelUrl.slice(PUBLIC_R2.length+1));
-      if(!env.BUCKET) return json({ error: "storage not configured" }, 503);
-      const obj=await env.BUCKET.get(key);
-      if(!obj) return json({ error: "file not found" }, 404);
+      let modelUrl;
+      try { modelUrl = new URL(row.model_url); } catch {}
+      if(!modelUrl || !/\.glb$/i.test(modelUrl.pathname)) return json({ error: "no downloadable file for this object" }, 404);
+      if(format==="usdz") modelUrl.pathname=modelUrl.pathname.replace(/\.glb$/i,".usdz");
+      let body, size;
+      if (modelUrl.href.startsWith(PUBLIC_R2+"/models/")) {
+        const key=decodeURIComponent(modelUrl.pathname.slice("/media/".length));
+        if(!env.BUCKET) return json({ error: "storage not configured" }, 503);
+        const obj=await (req.method==="HEAD"?env.BUCKET.head(key):env.BUCKET.get(key));
+        if(!obj) return json({ error: "file not found" }, 404);
+        body=obj.body; size=obj.size;
+      } else if (modelUrl.origin===env.LINKED_ASSET_ORIGIN && /^\/models\/[^/]+\.(glb|usdz)$/i.test(modelUrl.pathname)) {
+        const asset=await fetch(modelUrl,{method:req.method,redirect:"manual"});
+        if(!asset.ok) {
+          await asset.body?.cancel();
+          return json({ error: "file not found" }, 404);
+        }
+        body=asset.body;size=asset.headers.get("content-length");
+      } else return json({ error: "no downloadable file for this object" }, 404);
       const slug=String(row.name||("object-"+row.id)).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||("object-"+row.id);
-      return new Response(obj.body,{headers:{
+      return new Response(body,{headers:{
         "Content-Type": format==="usdz"?"model/vnd.usdz+zip":"model/gltf-binary",
         "Content-Disposition": 'attachment; filename="'+slug+"."+format+'"',
-        ...(obj.size?{"Content-Length":String(obj.size)}:{}),
+        ...(size?{"Content-Length":String(size)}:{}),
         "Cache-Control":"private, no-store", ...CORS }});
     }
 

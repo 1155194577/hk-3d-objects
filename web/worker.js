@@ -307,6 +307,13 @@ function objectTagLabels(x){
   return out;
 }
 const isGlb=x=>String(x.model_url||"").split(/[?#]/)[0].toLowerCase().endsWith(".glb");
+function canDownload(x){
+  try{
+    const u=new URL(x.model_url);
+    return isGlb(x)&&((u.origin==="https://hk-3d-objects-web.taigu3103.workers.dev"&&u.pathname.startsWith("/media/models/"))
+      ||(u.origin==="__HK3D_LINKED_ASSET_ORIGIN__"&&/^\/models\/[^/]+\.glb$/i.test(u.pathname)));
+  }catch(e){return false;}
+}
 function applyLang(){
   const d=t();
   document.documentElement.lang=lang;
@@ -567,9 +574,10 @@ function openObj(id){
   modal.dataset.openId=id;
   try{const u=new URL(location.href);u.searchParams.set("object",id);u.searchParams.set("lang",lang);history.replaceState(null,"",u);}catch(e){}
   const hasGlb=isGlb(x);
-  const viewer=hasGlb?'<div class="viewer"><model-viewer src="'+esc(x.model_url)+'" poster="'+esc(x.thumbnail_url||"")+'" loading="eager" reveal="auto" camera-controls autoplay auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none" camera-orbit="35deg 62deg auto" min-camera-orbit="auto 5deg auto" max-camera-orbit="auto 175deg auto" exposure="1.8" environment-image="neutral" shadow-intensity="0.6" shadow-softness="0.8" tone-mapping="neutral" alt="'+esc(objName(x))+'"></model-viewer><button type="button" class="fsbtn" id="fsBtn" aria-label="'+esc(d.fullscreen)+'">'+esc(d.fullscreen)+'</button></div><p><button type="button" class="dlbtn" onclick="downloadAsset('+x.id+',\\'glb\\')">'+esc(d.downloadGlb)+'</button>'+(x.id===33?' · <button type="button" class="dlbtn" onclick="downloadAsset('+x.id+',\\'usdz\\')">'+esc(d.downloadUsdz)+'</button>':"")+'</p><p class="hint" id="dlMsg"></p>':'<div class="viewer"><div class="spin">'+(ICON[x.category]||"🧊")+'</div><div>'+esc(d.noModel)+'</div></div>';
+  const viewer=hasGlb?'<div class="viewer"><model-viewer src="'+esc(x.model_url)+'" poster="'+esc(x.thumbnail_url||"")+'" loading="eager" reveal="auto" camera-controls autoplay auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none" camera-orbit="35deg 62deg auto" min-camera-orbit="auto 5deg auto" max-camera-orbit="auto 175deg auto" exposure="1.8" environment-image="neutral" shadow-intensity="0.6" shadow-softness="0.8" tone-mapping="neutral" alt="'+esc(objName(x))+'"></model-viewer><button type="button" class="fsbtn" id="fsBtn" aria-label="'+esc(d.fullscreen)+'">'+esc(d.fullscreen)+'</button></div>':'<div class="viewer"><div class="spin">'+(ICON[x.category]||"🧊")+'</div><div>'+esc(d.noModel)+'</div></div>';
+  const download=canDownload(x)?'<p><button type="button" class="dlbtn" onclick="downloadAsset('+x.id+',\'glb\')">'+esc(d.downloadGlb)+'</button>'+(legacyNames[x.id]===x.name&&x.id===33?' · <button type="button" class="dlbtn" onclick="downloadAsset('+x.id+',\'usdz\')">'+esc(d.downloadUsdz)+'</button>':"")+'</p>':"";
   const tagText=String(x.tags||"").split(",").filter(Boolean).map(tag=>d.tagLabels[tag]||tag).join(lang==="en"?", ":"、");
-  box.innerHTML=viewer+signCustomizer(x,d)+'<h2>'+esc(objName(x))+'</h2><p class="en">'+esc(catLabel(x.category))+'</p><p>'+esc(objDesc(x))+'</p><p class="en">'+esc(d.author)+(lang==="en"?": ":"：")+esc(d.authors[x.author]||x.author||"-")+"<br>"+esc(d.licence)+(lang==="en"?": ":"：")+esc(d.licences[x.licence]||x.licence||"-")+"<br>"+esc(d.tags)+(lang==="en"?": ":"：")+esc(tagText||"-")+'</p>'+shareBarHTML(x.id,objName(x))+commentsHTML(x,d)+'<button class="closebtn" onclick="closeObj()">'+esc(d.close)+'</button>';
+  box.innerHTML=viewer+download+(hasGlb?'<p class="hint" id="dlMsg"></p>':"")+signCustomizer(x,d)+'<h2>'+esc(objName(x))+'</h2><p class="en">'+esc(catLabel(x.category))+'</p><p>'+esc(objDesc(x))+'</p><p class="en">'+esc(d.author)+(lang==="en"?": ":"：")+esc(d.authors[x.author]||x.author||"-")+"<br>"+esc(d.licence)+(lang==="en"?": ":"：")+esc(d.licences[x.licence]||x.licence||"-")+"<br>"+esc(d.tags)+(lang==="en"?": ":"：")+esc(tagText||"-")+'</p>'+shareBarHTML(x.id,objName(x))+commentsHTML(x,d)+'<button class="closebtn" onclick="closeObj()">'+esc(d.close)+'</button>';
   modal.style.display="flex";
   syncModalLock();
   bindShareBar(box,x.id,objName(x));
@@ -3492,6 +3500,7 @@ export default { async fetch(request,env,ctx){
    .replaceAll(SITE,()=>site)
    .replaceAll(API_BASE,()=>url.origin)
    .replaceAll(new URL(API_BASE).host,()=>url.host)
+   .replaceAll('"__HK3D_LINKED_ASSET_ORIGIN__"',()=>scriptValue(env.LINKED_ASSET_ORIGIN||""))
    .replaceAll('"https://glimpse-oich6w.authgear.cloud"',()=>scriptValue(env.AUTHGEAR_ISSUER||""))
    .replaceAll('"18324f953fd630b9"',()=>scriptValue(env.AUTHGEAR_CLIENT_ID||""))
    .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
