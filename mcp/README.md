@@ -50,6 +50,15 @@ Cursor（`.cursor/mcp.json`）：
 
 ## 方法二：本地 stdio（Node ≥ 18，零依賴）
 
+從 GitHub Packages 安裝：
+
+```bash
+npm install -g @1155194577/hk-3d-objects-mcp --registry=https://npm.pkg.github.com
+hk-3d-objects-mcp
+```
+
+或直接喺 repo 執行：
+
 ```bash
 node index.mjs
 ```

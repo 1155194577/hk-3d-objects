@@ -1,8 +1,22 @@
 {
-  "name": "hk-3d-objects-mcp",
+  "name": "@1155194577/hk-3d-objects-mcp",
   "version": "1.0.0",
   "description": "MCP server for the Hong Kong 3D asset database: search assets and upload GLB models for review",
+  "homepage": "https://hk3d.johnny-co.tech",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/1155194577/hk-3d-objects.git",
+    "directory": "mcp"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "public"
+  },
   "type": "module",
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
   "bin": { "hk-3d-objects-mcp": "./index.mjs" },
   "scripts": { "start": "node index.mjs" },
   "engines": { "node": ">=18" },

@@ -2,11 +2,14 @@
   <a href="https://hk3d.johnny-co.tech"><img src="docs/banner.svg" width="760" alt="HK3D cube above the Hong Kong harbour skyline"></a>
   <h1>Hong Kong 3D Objects</h1>
   <p>Explore and build 3D models of everyday Hong Kong, from cha chaan teng treasures to MTR trains.</p>
+  <p><strong>Live website: <a href="https://hk3d.johnny-co.tech">https://hk3d.johnny-co.tech</a></strong></p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT license"></a>
     <a href="https://hk3d.johnny-co.tech"><img src="https://img.shields.io/badge/site-live-0f766e" alt="Live site"></a>
     <a href="https://hk3d.johnny-co.tech/api-docs"><img src="https://img.shields.io/badge/API-REST-2563eb" alt="REST API docs"></a>
     <a href="https://hk3d.johnny-co.tech/mcp"><img src="https://img.shields.io/badge/MCP-Streamable%20HTTP-7c3aed" alt="Remote MCP endpoint"></a>
+    <a href="https://github.com/1155194577/hk-3d-objects/releases"><img src="https://img.shields.io/github/v/release/1155194577/hk-3d-objects?color=2563eb" alt="Latest release"></a>
+    <a href="https://github.com/1155194577/hk-3d-objects/pkgs/npm/hk-3d-objects-mcp"><img src="https://img.shields.io/badge/package-GitHub%20Packages-111827" alt="GitHub Package"></a>
     <a href="https://github.com/1155194577/hk-3d-objects/actions/workflows/submissions.yml"><img src="https://github.com/1155194577/hk-3d-objects/actions/workflows/submissions.yml/badge.svg" alt="Submission tests status"></a>
   </p>
 </div>
@@ -32,7 +35,7 @@ curl -fsSG 'https://hk3d.johnny-co.tech/api/v1/search' --data-urlencode 'q=茶�
 claude mcp add --transport http hk-3d-objects https://hk3d.johnny-co.tech/mcp
 ```
 
-Try asking Claude to find Hong Kong tram models and report their licenses. See the [MCP guide](mcp/README.md) for Cursor, the full tool list, and the dependency-free local stdio server.
+Try asking Claude to find Hong Kong tram models and report their licenses. See the [MCP guide](mcp/README.md) for Cursor, the full tool list, and the dependency-free local stdio package (`@1155194577/hk-3d-objects-mcp` on [GitHub Packages](https://github.com/1155194577/hk-3d-objects/pkgs/npm/hk-3d-objects-mcp)).
 
 **Local development** — with current Node.js LTS and npm. This creates a local-only API config without Workers AI, which otherwise requires Cloudflare credentials even during local development.
 
