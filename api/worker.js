@@ -1323,13 +1323,14 @@ function applyVisualFixes(spec, patches){
     const rendered = resolveSpec(next).find(p=>p.id===part.id) || part;
     for(const [key,min,max] of [["pos",-5,5],["size",0.02,6],["rot",-360,360]]){
       if(!Array.isArray(patch[key]) || patch[key].length!==3 || !patch[key].every(Number.isFinite)) continue;
-      const values = patch[key].map(value=>clamp(value,min,max));
-      const changed = values.map((v,i)=>v!==rendered[key][i]);
-      if(!changed.some(Boolean)) continue;
-      part[key] = part[key].map((old,i)=>changed[i]?values[i]:old);
-      if(part.bindings){
-        part.bindings = part.bindings.filter(b=>!changed.some((value,i)=>value && b.target===key+"."+i));
-        if(!part.bindings.length) delete part.bindings;
+      for(let i=0;i<3;i++){
+        const value=clamp(patch[key][i],min,max);
+        if(value===rendered[key][i]) continue;
+        const binding=part.bindings?.findLast(b=>b.target===key+"."+i);
+        if(!binding){part[key][i]=value;continue;}
+        const parameter=next.parameters.find(p=>p.key===binding.param);
+        const offset=value-Number(parameter?.value)*binding.scale;
+        if(Number.isFinite(offset) && Math.abs(offset)<=360) binding.offset=offset;
       }
     }
   }

@@ -108,7 +108,7 @@ test("vibe served fallback recognizes explicit decimal parameters and generated 
 test("vibe Workers AI fallback, sanitization and constrained visual fixes", async () => {
   const src=await readFile(new URL("../api/worker.js",import.meta.url),"utf8");
   const code=src.slice(src.indexOf("const VIBE_SHAPES"),src.indexOf("export default class"));
-  const { vibeGenerate,vibeCritique,readVibeBody }=runInNewContext(code+"\n({vibeGenerate,vibeCritique,readVibeBody})",{
+  const { vibeGenerate,vibeCritique,readVibeBody,resolveSpec }=runInNewContext(code+"\n({vibeGenerate,vibeCritique,readVibeBody,resolveSpec})",{
     CATEGORIES:["street"], structuredClone, TextDecoder,
   });
   const called=[];
@@ -129,8 +129,12 @@ test("vibe Workers AI fallback, sanitization and constrained visual fixes", asyn
   assert.match(result.model,/llama-4-scout/);
   assert.equal(called[2].input.messages[0].content[1].image_url.url,image);
   assert.equal(result.changed,true);
-  assert.equal(result.spec.parts[2].pos[1],1.4);
-  assert.equal(result.spec.parts[2].bindings,undefined);
+  assert.equal(resolveSpec(result.spec)[2].pos[1],1.4);
+  assert.equal(result.spec.parts[2].bindings[0].param,"height");
+  assert.equal(result.spec.parts[2].bindings[0].scale,1);
+  const resized=structuredClone(result.spec);
+  resized.parameters.find(p=>p.key==="height").value=3;
+  assert.equal(resolveSpec(resized)[2].pos[1],2.4);
   assert.equal(result.spec.parts[2].material,"neon");
   assert.equal(result.spec.parts.length,5);
   assert.equal(generated.spec.parts[2].pos[1],2);
@@ -224,7 +228,7 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
       captured.push(body);
       if(captured.length===1){
         const spec=structuredClone(body.spec);
-        spec.parts[2].pos[1]=1.45;delete spec.parts[2].bindings;
+        spec.parts[2].bindings[0].offset=1.45-2;
         spec.parts[3].pos[1]=1.975;
         await route.fulfill({json:{ok:true,spec,changed:true,note:"Lowered the sign."}});
       }else if(captured.length===2){
@@ -261,7 +265,7 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
       assert.equal(distinct,true);
     }
     assert.notEqual(captured[0].image,captured[1].image);
-    assert.equal(captured[1].spec.parts[2].pos[1],1.45);
+    assert.equal(2+captured[1].spec.parts[2].bindings[0].offset,1.45);
     await page.getByRole("button",{name:"Main sign",exact:true}).click();
     await page.screenshot({path:resolve(shots,"vibe-desktop.png"),fullPage:true});
     const gltf=await downloadVibe(page);
