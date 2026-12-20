@@ -102,6 +102,8 @@ test("vibe served fallback recognizes explicit decimal parameters and generated 
   const chest=validateSpec(localGenerate("Treasure chest")).spec;
   const edited=applyParamEdit(chest,"lid_angle 60.5");
   assert.equal(edited.spec.parameters.find(p=>p.key==="lid_angle").value,60.5);
+  const scaled=applyParamEdit(chest,"overall_scale .5");
+  assert.equal(scaled.spec.parameters.find(p=>p.key==="overall_scale").value,0.5);
   assert.match(html,/return \/\^part-\\d\+\$\//);
 });
 

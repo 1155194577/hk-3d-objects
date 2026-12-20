@@ -2001,7 +2001,7 @@ function localGenerate(prompt){
 function applyParamEdit(spec, prompt){
   if(!spec || !Array.isArray(spec.parameters)) return null;
   const t = String(prompt||"").toLowerCase();
-  const numMatch = t.match(/-?\\d+(\\.\\d+)?/);
+  const numMatch = t.match(/-?(?:\\d+\\.?\\d*|\\.\\d+)/);
   const synonyms = { lid_angle:["蓋","盖","lid","打開","打开","開蓋","开盖"],
     coin_count:["金幣","金币","coin"], width:["闊度","宽度","width"],
     overall_scale:["整體","整体","overall"] };
