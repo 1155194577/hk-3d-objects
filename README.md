@@ -64,6 +64,7 @@ or changing catalog rows. For non-interactive deployment, provide
 Write, and Workers Routes Write permissions for the target account/zone.
 
 ```sh
+npm ci --prefix web
 wrangler d1 execute hk-3d-objects --remote --file api/schema.sql --config api/wrangler.jsonc
 wrangler deploy --config api/wrangler.jsonc --keep-vars
 wrangler deploy --config web/wrangler.jsonc --keep-vars
@@ -113,8 +114,13 @@ Run the offline submission and review suite with Node.js 24:
 node --test tests/submissions.test.mjs
 ```
 
+The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`.
+Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing
+`/?object=<id>` links still work and advertise the new canonical URL.
+The sitemap at `/sitemap.xml` is generated from the live catalog.
+
 ```sh
-node --test tests/e2e.mjs
+node --test tests/seo.mjs tests/e2e.mjs
 ```
 
 The suite defaults to the deployed custom domain (`HK3D_BASE_URL` overrides
