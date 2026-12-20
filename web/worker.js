@@ -706,7 +706,7 @@ async function authgearLogin(page){
   // Store the exact redirect_uri/issuer/client used so token exchange always matches authorize,
   // even if the page JS was cached from before an Authgear switch.
   const prevRet=sessionStorage.getItem("hk3d-auth-return");
-  const ret=(location.pathname==="/admin"&&prevRet&&prevRet!=="/admin")?prevRet:(location.pathname+location.search);
+  const ret=(location.pathname==="/admin"&&prevRet&&prevRet!=="/admin")?prevRet:(location.pathname+location.search+location.hash);
   try{localStorage.setItem("hk3d-pkce",JSON.stringify({verifier,state,redirect_uri:AUTHGEAR_REDIRECT,issuer:AUTHGEAR_ISSUER,client_id:AUTHGEAR_CLIENT_ID,ret,ts:Date.now()}));}catch(e){}
   sessionStorage.setItem("hk3d-pkce-verifier",verifier);
   sessionStorage.setItem("hk3d-pkce-state",state);sessionStorage.setItem("hk3d-auth-return",ret);

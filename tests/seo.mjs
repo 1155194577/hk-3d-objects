@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Script } from "node:vm";
+import { Script, runInNewContext } from "node:vm";
 import worker from "../web/worker.js";
 
 const site = "https://hk3d.johnny-co.tech";
@@ -77,6 +77,30 @@ test("server renders category links, their own filtered list, and a catalog data
   assert.ok(category.includes('<img src="/media/previews/lion.jpg"'));
   assert.ok(category.includes("<h1>文化 — 香港 3D 模型</h1>"));
   assert.ok(!category.includes('data-object-id="1"'));
+});
+
+test("Authgear saves the localized preview fragment across sign-in and admin retries", async () => {
+  const environment = { ...env, AUTHGEAR_ISSUER: "https://login.example", AUTHGEAR_CLIENT_ID: "fixture" };
+  const html = await (await request("/objects/1?lang=zh-Hant", environment)).text();
+  const login = html.match(/^async function authgearLogin\(page\)\{[\s\S]*?^\}/m)[0];
+  const preview = "/objects/1?lang=zh-Hant#preview";
+  const session = new Map();
+  for (const path of [preview, "/admin"]) {
+    const durable = new Map();
+    const location = new URL(path, site);
+    await runInNewContext(login + '\nauthgearLogin("login")', {
+      location, crypto, TextEncoder, URLSearchParams,
+      AUTHGEAR_ISSUER: environment.AUTHGEAR_ISSUER,
+      AUTHGEAR_CLIENT_ID: environment.AUTHGEAR_CLIENT_ID,
+      AUTHGEAR_REDIRECT: site + "/admin",
+      b64uBytes: bytes => Buffer.from(bytes).toString("base64url"),
+      sessionStorage: { getItem: key => session.get(key), setItem: (key, value) => session.set(key, value) },
+      localStorage: { setItem: (key, value) => durable.set(key, value) },
+    });
+    assert.equal(session.get("hk3d-auth-return"), preview);
+    assert.equal(JSON.parse(durable.get("hk3d-pkce")).ret, preview);
+    assert.equal(location.origin, environment.AUTHGEAR_ISSUER);
+  }
 });
 
 test("sitemap uses self-canonical alternates for all objects and categories", async () => {
