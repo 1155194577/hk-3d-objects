@@ -320,6 +320,29 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
       await page.screenshot({ path: new URL("search.png", screenshotDir).pathname });
       await page.locator("#submitOpen").click();
       await page.locator("#submitForm").waitFor();
+      for (const label of ["Name (English) *", "Name (Chinese) *", "Author *"]) {
+        const input = page.locator("#submitForm").getByRole("textbox", { name: label, exact: true });
+        await input.fill(label);
+        assert.equal(await input.inputValue(), label);
+      }
+      for (const [locale, title, note] of [
+        ["en", "Log in to comment", "Create an account to join the Beta waitlist. You can post comments after admin approval."],
+        ["zh-Hant", "登入先可以留言", "建立帳戶加入 Beta 等候名單，管理員批准後就可以發表留言。"],
+        ["zh-Hans", "登录后才可留言", "创建账户加入 Beta 等候名单，管理员批准后即可发表留言。"],
+      ]) {
+        assert.equal((await page.goto(origin + "/?lang=" + locale + "&object=" + approved.object_id)).status(), 200);
+        await page.locator("#commentsSection").getByRole("button", { name: title, exact: true }).click();
+        const auth = page.locator("#authBox");
+        await auth.getByRole("heading", { name: title, exact: true }).waitFor();
+        await auth.getByText(note, { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("hk3d-pending-download")), null);
+        await auth.screenshot({ path: new URL("comment-login-" + locale + ".png", screenshotDir).pathname });
+      }
+      assert.equal((await page.goto(origin + "/?lang=en&object=" + approved.object_id)).status(), 200);
+      await page.getByRole("button", { name: "Download GLB", exact: true }).click();
+      const auth = page.locator("#authBox");
+      await auth.getByRole("heading", { name: "Log in to download", exact: true }).waitFor();
+      await auth.getByText("Beta waitlist: create an account to join the waitlist. Downloads unlock after admin approval.", { exact: true }).waitFor();
       if (linkedId) {
         const linked = await data(api + "/objects/" + linkedId, 200);
         assert.equal((await page.goto(origin + "/?lang=en&object=" + linkedId)).status(), 200);
