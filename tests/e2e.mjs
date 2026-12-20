@@ -142,6 +142,44 @@ test("vibe discards abandoned, mismatched, and expired sign-in drafts", async ()
   }
 });
 
+test("vibe keeps the pending draft and its original expiry on an automatic sign-in retry", async () => {
+  const html=await (await request("/admin",200)).text();
+  const code=html.slice(html.indexOf("const AUTHGEAR_ISSUER="),html.indexOf("async function refreshProfile()"))
+    .replace(/const AUTHGEAR_ISSUER=[^;]+;/,'const AUTHGEAR_ISSUER="https://auth.example.test";')
+    .replace(/const AUTHGEAR_CLIENT_ID=[^;]+;/,'const AUTHGEAR_CLIENT_ID="test-client";');
+  const storage=entries=>{
+    const items=new Map(entries);
+    return {
+      getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value),removeItem:key=>items.delete(key),
+    };
+  };
+  const draftKey="hk3d-vibe-signin-draft";
+  const draft={ret:"/vibe?lang=en",nonce:"original-state",savedAt:Date.now()-60_000,current:{spec:vibeSpec}};
+  const sessionStorage=storage([
+    [draftKey,JSON.stringify(draft)],["hk3d-auth-return",draft.ret],
+    ["hk3d-pkce-state",draft.nonce],["hk3d-pkce-verifier","original-verifier"],
+  ]);
+  const localStorage=storage([]);
+  const location={origin,pathname:"/admin",search:"?code=stale-code&state="+draft.nonce,href:origin+"/admin"};
+  assert.equal(await runInNewContext(code+"\nauthgearHandleCallback()",{
+    sessionStorage,localStorage,location,history:{replaceState(){}},
+    URLSearchParams,crypto,TextEncoder,btoa,
+    fetch:async url=>{
+      assert.match(url,/\/oauth2\/token$/);
+      return Response.json({error:"invalid_grant"},{status:400});
+    },
+  }),true);
+  const retry=new URL(location.href);
+  assert.equal(retry.pathname,"/oauth2/authorize");
+  const state=retry.searchParams.get("state");
+  assert.ok(state);
+  assert.notEqual(state,draft.nonce);
+  assert.equal(sessionStorage.getItem("hk3d-pkce-state"),state);
+  assert.equal(sessionStorage.getItem("hk3d-auth-return"),draft.ret);
+  assert.deepEqual(JSON.parse(sessionStorage.getItem(draftKey)),{...draft,nonce:state});
+  assert.equal(localStorage.getItem(draftKey),null);
+});
+
 test("vibe Workers AI fallback, sanitization and constrained visual fixes", async () => {
   const src=await readFile(new URL("../api/worker.js",import.meta.url),"utf8");
   const code=src.slice(src.indexOf("const VIBE_SHAPES"),src.indexOf("export default class"));

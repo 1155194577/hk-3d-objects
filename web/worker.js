@@ -857,7 +857,7 @@ const AUTHGEAR_CLIENT_ID="18324f953fd630b9";
 const AUTHGEAR_REDIRECT=location.origin+"/admin"; // only /admin is authorized in Authgear portal; return path stored separately
 const ADMIN_EMAILS=["taigu3103@gmail.com"];
 function b64uBytes(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");}
-async function authgearLogin(page){
+async function authgearLogin(page,retryState){
   if(!AUTHGEAR_ISSUER||!AUTHGEAR_CLIENT_ID)return alert("Sign-in is not configured.");
   const verifier=b64uBytes(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const challenge=b64uBytes(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
@@ -867,6 +867,16 @@ async function authgearLogin(page){
   // even if the page JS was cached from before an Authgear switch.
   const prevRet=sessionStorage.getItem("hk3d-auth-return");
   const ret=(location.pathname==="/admin"&&prevRet&&prevRet!=="/admin")?prevRet:(location.pathname+location.search);
+  if(retryState){
+    try{
+      const key="hk3d-vibe-signin-draft";
+      const draft=JSON.parse(sessionStorage.getItem(key));
+      if(draft?.nonce===retryState&&draft.ret===ret){
+        draft.nonce=state;
+        sessionStorage.setItem(key,JSON.stringify(draft));
+      }
+    }catch(e){}
+  }
   try{localStorage.setItem("hk3d-pkce",JSON.stringify({verifier,state,redirect_uri:AUTHGEAR_REDIRECT,issuer:AUTHGEAR_ISSUER,client_id:AUTHGEAR_CLIENT_ID,ret,ts:Date.now()}));}catch(e){}
   sessionStorage.setItem("hk3d-pkce-verifier",verifier);
   sessionStorage.setItem("hk3d-pkce-state",state);sessionStorage.setItem("hk3d-auth-return",ret);
@@ -944,7 +954,7 @@ async function authgearHandleCallback(){
     // restart login once automatically with a fresh code instead of dead-ending.
     if(/invalid|expired|grant/i.test(e.message)&&!sessionStorage.getItem("hk3d-auth-retry")){
       try{sessionStorage.setItem("hk3d-auth-retry","1");}catch(e2){}
-      authgearLogin();return true;
+      await authgearLogin(undefined,q.get("state"));return true;
     }
     if(location.pathname==="/admin")renderAdmin("Authgear 登入失敗 / Authgear login failed: "+e.message);else alert("Login failed: "+e.message);}
   return true;
