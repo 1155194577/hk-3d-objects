@@ -304,7 +304,22 @@ test("published metadata is escaped in rendered pages; creator points at same-or
   assert.match(creator,/const SUBMIT_API = "\/api\/v1\/submissions"/);
 });
 
-test("stdio MCP submits correctly named PNG previews through REST",async t=>{
+test("remote MCP accepts mixed-case GLB media types with parameters",async t=>{
+  const f = fixture(t);
+  const glbUrl = origin+"/fixtures/model.glb";
+  const upstream = t.mock.method(globalThis,"fetch",async url=>{
+    assert.equal(String(url),glbUrl);
+    return new Response(glb(),{headers:{"Content-Type":"Model/GLTF-Binary; example=1"}});
+  });
+  const reply = await json(await f.request("/mcp",{method:"POST",body:JSON.stringify({
+    jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"upload_submission",arguments:{...fields,glb_url:glbUrl}}
+  })}),200);
+  assert.equal(upstream.mock.callCount(),1);
+  assert.notEqual(reply.result.isError,true,reply.result.content[0].text);
+  assert.equal(JSON.parse(reply.result.content[0].text).status,"pending");
+});
+
+test("stdio MCP accepts mixed-case GLB media types and names PNG previews correctly",async t=>{
   const f = fixture(t);
   const server = createServer(async(req,res)=>{
     try {
@@ -316,18 +331,27 @@ test("stdio MCP submits correctly named PNG previews through REST",async t=>{
   server.listen(0,"127.0.0.1");
   await once(server,"listening");
   t.after(()=>{ server.close(); });
-  const child = spawn(process.execPath,[new URL("../mcp/index.mjs",import.meta.url).pathname],{
-    env:{...process.env, HK3D_API_BASE:"http://127.0.0.1:"+server.address().port},stdio:["pipe","pipe","inherit"]
+  const glbUrl = origin+"/fixtures/model.glb";
+  const preload = `const fetchOriginal = globalThis.fetch;
+    globalThis.fetch = (url, options) => String(url) === ${JSON.stringify(glbUrl)}
+      ? Promise.resolve(new Response(Buffer.from(${JSON.stringify(glb().toString("base64"))},"base64"),
+        {headers:{"Content-Type":"Application/Octet-Stream; example=1"}}))
+      : fetchOriginal(url, options);`;
+  const child = spawn(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(preload),new URL("../mcp/index.mjs",import.meta.url).pathname],{
+    env:{...process.env, HK3D_API_BASE:"http://127.0.0.1:"+server.address().port,HK3D_SUBMISSION_ASSET_ORIGINS:origin},stdio:["pipe","pipe","inherit"]
   });
   t.after(()=>{ child.kill(); });
   const rl = createInterface({ input:child.stdout });
-  const reply = once(rl,"line");
-  child.stdin.end(JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"upload_submission",
-    arguments:{...fields,glb_base64:glb().toString("base64"),preview_base64:png.toString("base64")}}})+"\n");
-  const { result } = JSON.parse((await reply)[0]);
-  assert.notEqual(result.isError,true,result.content[0].text);
-  const { id } = JSON.parse(result.content[0].text);
-  const { preview_key } = queue(f,id);
-  assert.match(preview_key,/\.png$/);
-  assert.deepEqual(f.assets.get(preview_key).bytes,png);
+  for (const source of [{glb_base64:glb().toString("base64")},{glb_url:glbUrl}]) {
+    const reply = once(rl,"line");
+    child.stdin.write(JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"upload_submission",
+      arguments:{...fields,...source,preview_base64:png.toString("base64")}}})+"\n");
+    const { result } = JSON.parse((await reply)[0]);
+    assert.notEqual(result.isError,true,result.content[0].text);
+    const { id } = JSON.parse(result.content[0].text);
+    const { preview_key } = queue(f,id);
+    assert.match(preview_key,/\.png$/);
+    assert.deepEqual(f.assets.get(preview_key).bytes,png);
+  }
+  child.stdin.end();
 });

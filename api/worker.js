@@ -1107,7 +1107,7 @@ async function fetchGlbUrl(rawUrl, env, origin) {
       url = new URL(location, url);
       continue;
     }
-    const type = r.headers.get("Content-Type")?.split(";")[0].trim();
+    const type = r.headers.get("Content-Type")?.split(";",1)[0].trim().toLowerCase();
     if (!r.ok || (type && !["model/gltf-binary","application/octet-stream"].includes(type))) {
       await r.body?.cancel();
       throw new SubmissionError("glb_url did not return a GLB file");

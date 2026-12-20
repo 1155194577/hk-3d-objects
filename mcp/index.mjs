@@ -86,7 +86,7 @@ async function readGlbUrl(value) {
   if (url.protocol !== "https:" || url.username || url.password || !ASSET_ORIGINS.has(url.origin) || !/\.glb$/i.test(url.pathname))
     throw new Error("glb_url must be a .glb on an allowed HTTPS asset origin; use glb_base64 otherwise");
   const r = await fetch(url,{redirect:"error",signal:AbortSignal.timeout(15000)});
-  const type = r.headers.get("Content-Type")?.split(";")[0].trim();
+  const type = r.headers.get("Content-Type")?.split(";",1)[0].trim().toLowerCase();
   if (!r.ok || (type && !["model/gltf-binary","application/octet-stream"].includes(type)) || Number(r.headers.get("Content-Length")) > MAX_GLB) {
     await r.body?.cancel();
     throw new Error("glb_url did not return a GLB within the upload size limit");
