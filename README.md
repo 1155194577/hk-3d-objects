@@ -69,6 +69,14 @@ Open [localhost:8787](http://localhost:8787) or call [the local catalog API](htt
 
 The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`. Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing `/?object=<id>` links still work and advertise the new canonical URL. The sitemap at `/sitemap.xml` is generated from the live catalog.
 
+Submissions accept self-contained GLB v2 models (20 MiB) and optional
+JPG/PNG/WebP previews (5 MiB). Public uploads share a five-attempt rolling
+hourly IP quota across REST and remote MCP; signed-in creator uploads are
+additionally limited by account. Remote MCP accepts GLB URLs only from the
+site, linked asset origin, or comma-separated HTTPS origins configured in
+the API Worker's `SUBMISSION_ASSET_ORIGINS`; use base64 for other sources.
+Authgear reviewers need a verified allowlisted email.
+
 ## Architecture
 
 | Component | Role |
@@ -90,24 +98,28 @@ The screenshots show the live deployment. Its `/vibe` studio is not defined in t
    npx wrangler r2 bucket create hk-3d-objects-assets --config api/wrangler.jsonc --update-config=false
    ```
 
-3. For a fresh database, apply the schema:
+3. Apply the schema before deploying. It is safe to reapply on existing
+   databases and provisions the submission quota table and indexes without
+   replacing existing quota history or catalog rows:
 
    ```sh
    npx wrangler d1 execute DB --remote --file api/schema.sql --config api/wrangler.jsonc
    ```
 
-   For an existing database initialized before **Show code**, apply the [source-spec migration](api/add-source-spec.sql) once instead:
+   For an existing database initialized before **Show code**, apply the [source-spec migration](api/add-source-spec.sql) once as well:
 
    ```sh
    npx wrangler d1 execute DB --remote --file api/add-source-spec.sql --config api/wrangler.jsonc
    ```
 
-   Then deploy the API before the web Worker:
+   Then deploy the API before the web Worker. For non-interactive deployment,
+   supply `CLOUDFLARE_API_TOKEN` with D1 Write, Workers Scripts Write, and
+   Workers Routes Write permissions for the target account/zone:
 
    ```sh
    npm ci --prefix web
-   npx wrangler deploy --config api/wrangler.jsonc
-   npx wrangler deploy --config web/wrangler.jsonc
+   npx wrangler deploy --config api/wrangler.jsonc --keep-vars
+   npx wrangler deploy --config web/wrangler.jsonc --keep-vars
    ```
 
 4. For token-based administration, store `ADMIN_TOKEN` with `npx wrangler secret put ADMIN_TOKEN --config api/wrangler.jsonc`. To enable sign-in, configure `AUTHGEAR_ISSUER`, `AUTHGEAR_CLIENT_ID`, and comma-separated `ADMIN_EMAILS` on both Workers, and register your web origin plus `/admin` as an allowed redirect URL in Authgear. Public catalog reads do not require Authgear.
@@ -130,7 +142,13 @@ Report bugs or suggest improvements in [GitHub Issues](https://github.com/115519
 
 ```sh
 npm ci --prefix web
-node --test tests/seo.mjs tests/e2e.mjs
+node --test tests/submissions.test.mjs tests/seo.mjs
+```
+
+Run the live smoke suite separately:
+
+```sh
+node --test tests/e2e.mjs
 ```
 
 Provide `HK3D_PLAYWRIGHT_MODULE` (an installed Playwright module entry point) and optionally `HK3D_CHROME` (a Chrome binary) to run browser checks. Set `HK3D_ADMIN_TOKEN` only against a deployment where temporary test fixtures are allowed, and `HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also check its viewer and download.

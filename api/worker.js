@@ -45,7 +45,7 @@ const FIELDS = ["name", "title_zh", "category", "themes", "description", "tags",
 const REQUIRED = ["name", "model_url"];
 
 function sourceSpecJSON(value) {
-  const maxSize=64*1024;
+  const maxSize=MAX_SOURCE_SPEC;
   if(typeof value==="string"){
     if(value.length>maxSize)return "";
     try{value=JSON.parse(value);}catch(e){return "";}
@@ -79,7 +79,7 @@ function validate(obj, partial = false) {
 }
 // Admin auth: Authgear OIDC JWT (RS256 via JWKS, email allowlist) OR legacy ADMIN_TOKEN fallback.
 // Env: AUTHGEAR_ISSUER, AUTHGEAR_CLIENT_ID, ADMIN_EMAILS (comma list)
-let _jwks=null,_jwksAt=0;
+let _jwks=null,_jwksAt=0,_jwksIssuer="";
 const b64u=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
 async function verifyAuthgearJwt(token,env){
   try{
@@ -92,23 +92,25 @@ async function verifyAuthgearJwt(token,env){
     if(header.alg!=="RS256"||payload.iss!==issuer) return null;
     const aud=Array.isArray(payload.aud)?payload.aud:[payload.aud];
     // id_token aud = client ID; JWT access token aud = issuer (client_id claim identifies the app).
-    if(!aud.includes(clientId)&&!aud.includes(issuer)) return null;
-    if(payload.client_id&&payload.client_id!==clientId) return null;
+    if(!aud.includes(clientId)&&!(aud.includes(issuer)&&payload.client_id===clientId)) return null;
+    if(payload.client_id!==undefined&&payload.client_id!==clientId) return null;
+    if(payload.azp!==undefined&&payload.azp!==clientId) return null;
     const now=Math.floor(Date.now()/1000);
-    if(!payload.exp||payload.exp<now-60) return null;
-    if(payload.nbf&&payload.nbf>now+60) return null;
-    if(!_jwks||Date.now()-_jwksAt>3600000){
-      const r=await fetch(issuer+"/oauth2/jwks"); if(!r.ok) return null;
-      _jwks=await r.json(); _jwksAt=Date.now();
+    if(typeof payload.sub!=="string"||!payload.sub||!Number.isFinite(payload.exp)||payload.exp<=now) return null;
+    if(payload.nbf!==undefined&&(!Number.isFinite(payload.nbf)||payload.nbf>now+60)) return null;
+    if(typeof header.kid!=="string"||!header.kid) return null;
+    if(!_jwks||_jwksIssuer!==issuer||Date.now()-_jwksAt>3600000){
+      const r=await fetch(issuer+"/oauth2/jwks",{redirect:"error",signal:AbortSignal.timeout(5000)}); if(!r.ok) return null;
+      _jwks=await r.json(); _jwksAt=Date.now(); _jwksIssuer=issuer;
     }
     const jwk=(_jwks.keys||[]).find(k=>k.kid===header.kid); if(!jwk) return null;
     const key=await crypto.subtle.importKey("jwk",jwk,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["verify"]);
     const ok=await crypto.subtle.verify("RSASSA-PKCS1-v1_5",key,b64u(parts[2]),new TextEncoder().encode(parts[0]+"."+parts[1]));
     if(!ok) return null;
-    if(!payload.email){
+    if(!payload.email||payload.email_verified===undefined){
       // Authgear tokens may carry no email claim; profile comes from userinfo.
       try{
-        const ur=await fetch(issuer+"/oauth2/userinfo",{headers:{Authorization:"Bearer "+token}});
+        const ur=await fetch(issuer+"/oauth2/userinfo",{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(5000)});
         if(ur.ok){const ui=await ur.json();
           if(ui&&ui.sub===payload.sub){payload.email=ui.email;payload.email_verified=ui.email_verified;payload.name=ui.name;}}
       }catch(e){}
@@ -122,11 +124,17 @@ async function authUser(req, env){
   if(!auth.startsWith("Bearer ")) return null;
   return verifyAuthgearJwt(auth.slice(7),env);
 }
+function hasAdminToken(req, env){
+  if(!env.ADMIN_TOKEN) return false;
+  const encoder=new TextEncoder();
+  const actual=encoder.encode(req.headers.get("Authorization")||"");
+  const expected=encoder.encode("Bearer "+env.ADMIN_TOKEN);
+  return actual.length===expected.length&&crypto.subtle.timingSafeEqual(actual,expected);
+}
 async function isAdmin(req, env){
-  const auth=req.headers.get("Authorization")||"";
-  if(env.ADMIN_TOKEN&&auth===`Bearer ${env.ADMIN_TOKEN}`) return true;
+  if(hasAdminToken(req,env)) return true;
   const payload=await authUser(req,env);
-  if(!payload) return false;
+  if(payload?.email_verified!==true) return false;
   const allow=adminEmails(env);
   const email=String(payload.email||"").toLowerCase();
   return !!email&&allow.includes(email);
@@ -147,7 +155,7 @@ async function memberRow(env,user){
   if(!user||!user.sub)return null;
   await ensureMembers(env);
   const email=String(user.email||"").toLowerCase();
-  const isAdm=!!email&&adminEmails(env).includes(email);
+  const isAdm=user.email_verified===true&&!!email&&adminEmails(env).includes(email);
   await env.DB.prepare("INSERT OR IGNORE INTO members (sub,email,name,status) VALUES (?,?,?,?)")
     .bind(String(user.sub),email,String(user.name||"").slice(0,200),isAdm?"approved":"pending").run();
   if(email)await env.DB.prepare("UPDATE members SET email=?,name=CASE WHEN ?!='' THEN ? ELSE name END WHERE sub=?")
@@ -182,15 +190,256 @@ async function recordAttribution(env,channel,campaign,destination){
 
 const MAX_GLB = 20 * 1024 * 1024;
 const MAX_IMG = 5 * 1024 * 1024;
+const MAX_SOURCE_SPEC = 64 * 1024;
+const MAX_FORM = MAX_GLB + MAX_IMG + MAX_SOURCE_SPEC + 64 * 1024;
+const MAX_MCP = 4 * (Math.ceil(MAX_GLB / 3) + Math.ceil(MAX_IMG / 3)) + 64 * 1024;
 const CATEGORIES = ["transport","food","street","culture","buildings","convenience"];
 const LICENCES = ["CC0","CC BY 4.0","CC BY-SA 4.0","CC BY-NC 4.0","own scan, check before commercial use","other, check before commercial use"];
 async function sha256(s){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 function imgExt(buf){
   const b=new Uint8Array(buf.slice(0,12));
   if(b[0]===0xff&&b[1]===0xd8&&b[2]===0xff)return "jpg";
-  if(b[0]===0x89&&b[1]===0x50&&b[2]===0x4e&&b[3]===0x47)return "png";
+  if([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a].every((byte,i)=>b[i]===byte))return "png";
   if(String.fromCharCode(...b.slice(0,4))==="RIFF"&&String.fromCharCode(...b.slice(8,12))==="WEBP")return "webp";
   return null;
+}
+const imageType = ext => ext === "jpg" ? "image/jpeg" : "image/" + ext;
+const SUBMISSION_FIELDS = { name:200, title_zh:200, category:50, themes:500, description:2000, tags:500, author:200, licence:100 };
+const privateHeaders = { "Cache-Control":"no-store", "X-Content-Type-Options":"nosniff" };
+
+class SubmissionError extends Error {
+  constructor(message, status = 400) { super(message); this.status = status; }
+}
+async function readLimited(message, limit) {
+  if (Number(message.headers.get("Content-Length") || 0) > limit) {
+    await message.body?.cancel().catch(() => {});
+    throw new SubmissionError("request too large", 413);
+  }
+  const chunks = [];
+  let total = 0;
+  if (message.body) for await (const chunk of message.body) {
+    total += chunk.byteLength;
+    if (total > limit) throw new SubmissionError("request too large", 413);
+    chunks.push(chunk);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  return bytes;
+}
+function validBrowserOrigin(req, site) {
+  const origin = req.headers.get("Origin");
+  return origin === null || origin === site || origin === new URL(req.url).origin;
+}
+function submissionMetadata(input, member) {
+  const sub = {};
+  for (const [key, limit] of Object.entries(SUBMISSION_FIELDS)) {
+    if (key === "author" && member) {
+      const emailName = typeof member.email === "string" ? member.email.split("@")[0] : "";
+      sub.author = (typeof member.name === "string" ? member.name.trim() : "").slice(0,limit) || emailName.slice(0,limit) || "HK3D member";
+      continue;
+    }
+    const value = input[key] === undefined ? "" : input[key];
+    if (typeof value !== "string" || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))
+      throw new SubmissionError("invalid " + key);
+    if (value.trim().length > limit) throw new SubmissionError(key + " exceeds " + limit + " characters");
+    sub[key] = value.trim();
+  }
+  if (!sub.name || !sub.title_zh || !sub.author) throw new SubmissionError("name, title_zh and author required");
+  if (!CATEGORIES.includes(sub.category)) throw new SubmissionError("invalid category");
+  if (!LICENCES.includes(sub.licence)) throw new SubmissionError("invalid licence");
+  sub.themes = sub.themes.split(",").map(s=>s.trim().toLowerCase()).filter(s=>/^[a-z0-9-]{1,40}$/.test(s)).slice(0,5).join(",");
+  return sub;
+}
+function validateGlb(buf) {
+  const invalid = () => new SubmissionError("model must be a self-contained binary GLB v2 file");
+  if (buf.byteLength > MAX_GLB) throw new SubmissionError("GLB too large (max 20MB)", 413);
+  if (buf.byteLength < 24) throw invalid();
+  const view = new DataView(buf);
+  if (view.getUint32(0,true)!==0x46546c67 || view.getUint32(4,true)!==2 || view.getUint32(8,true)!==buf.byteLength) throw invalid();
+  let asset;
+  let bin = false;
+  for (let offset = 12; offset < buf.byteLength;) {
+    if (offset + 8 > buf.byteLength) throw invalid();
+    const size = view.getUint32(offset,true), type = view.getUint32(offset+4,true);
+    const end = offset + 8 + size;
+    if (size % 4 || end > buf.byteLength) throw invalid();
+    if (offset === 12) {
+      if (type !== 0x4e4f534a) throw invalid();
+      try { asset = JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(new Uint8Array(buf,offset+8,size))); }
+      catch { throw invalid(); }
+      if (asset?.asset?.version !== "2.0") throw invalid();
+    } else if (type === 0x004e4942) {
+      if (bin) throw invalid();
+      bin = true;
+    } else if (type === 0x4e4f534a) throw invalid();
+    offset = end;
+  }
+  for (const entries of [asset.buffers, asset.images]) {
+    if (entries === undefined) continue;
+    if (!Array.isArray(entries) || entries.some(entry => !entry || (entry.uri !== undefined &&
+        (typeof entry.uri !== "string" || !/^data:(?:image\/(?:png|jpeg|webp|ktx2)|application\/(?:octet-stream|gltf-buffer));base64,/i.test(entry.uri))))) throw invalid();
+  }
+}
+async function multipartFile(file, kind) {
+  if (kind === "preview" && file === null) return null;
+  if (!file || typeof file.arrayBuffer !== "function") throw new SubmissionError(kind + " file required");
+  if (kind === "preview" && file.size === 0 && !file.name) return null;
+  const model = kind === "model";
+  if (file.size > (model ? MAX_GLB : MAX_IMG)) throw new SubmissionError(model ? "GLB too large (max 20MB)" : "preview too large (max 5MB)", 413);
+  const buf = await file.arrayBuffer();
+  const ext = model ? "glb" : imgExt(buf);
+  const type = model ? "model/gltf-binary" : imageType(ext);
+  const suffix = file.name.toLowerCase().split(".").pop();
+  if (!ext || !file.name.includes(".") || (suffix !== ext && !(ext === "jpg" && suffix === "jpeg")) ||
+      (file.type && file.type !== "application/octet-stream" && file.type !== type))
+    throw new SubmissionError(model ? "model must have a .glb extension and GLB MIME type" : "preview must be JPG, PNG or WebP with matching extension and MIME type");
+  return buf;
+}
+const submissionIp = req => sha256(req.headers.get("CF-Connecting-IP") || "unknown");
+async function reserveQuota(env, table, ipHash, userHash, max) {
+  const [,reservation] = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM ${table} WHERE created_at<=datetime('now','-1 hour')`),
+    env.DB.prepare(`INSERT INTO ${table} (ip_hash,user_hash) SELECT ?,? WHERE
+      (SELECT COUNT(*) FROM ${table} WHERE ip_hash=? AND created_at>datetime('now','-1 hour')) < ?
+      AND (? IS NULL OR (SELECT COUNT(*) FROM ${table} WHERE user_hash=? AND created_at>datetime('now','-1 hour')) < ?)`)
+      .bind(ipHash,userHash,ipHash,max,userHash,userHash,max)
+  ]);
+  return reservation;
+}
+async function removeAssets(bucket, keys) {
+  const targets = keys.filter(Boolean);
+  if (targets.length) await bucket.delete(targets);
+}
+async function discardAssets(bucket, keys) {
+  try { await removeAssets(bucket, keys); }
+  catch (error) { console.error("submission asset rollback failed", keys, error); }
+}
+async function storeSubmission(env, sub, modelBuf, previewBuf, ipHash, sourceSpec = null) {
+  validateGlb(modelBuf);
+  if (previewBuf && previewBuf.byteLength > MAX_IMG) throw new SubmissionError("preview too large (max 5MB)", 413);
+  const ext = previewBuf ? imgExt(previewBuf) : null;
+  if (previewBuf && !ext) throw new SubmissionError("preview must be JPG, PNG or WebP");
+  const uuid = crypto.randomUUID();
+  const modelKey = `submissions/${uuid}/model.glb`;
+  const previewKey = ext ? `submissions/${uuid}/preview.${ext}` : "";
+  let res;
+  let inserting = false;
+  try {
+    await env.BUCKET.put(modelKey, modelBuf, { httpMetadata: { contentType:"model/gltf-binary" } });
+    if (previewBuf) await env.BUCKET.put(previewKey, previewBuf, { httpMetadata: { contentType:imageType(ext) } });
+    inserting = true;
+    res = await env.DB.prepare(
+      `INSERT INTO submissions (name,title_zh,category,themes,description,tags,author,licence,model_key,preview_key,ip_hash,source_spec)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+    ).bind(...Object.keys(SUBMISSION_FIELDS).map(key=>sub[key]),modelKey,previewKey,ipHash,sourceSpec).run();
+  } catch (error) {
+    const committed = inserting
+      ? await env.DB.prepare("SELECT id FROM submissions WHERE model_key=?").bind(modelKey).first().catch(()=>undefined) : null;
+    if (committed === null) await discardAssets(env.BUCKET,[modelKey,previewKey]);
+    if (!committed) throw error;
+    res = { meta:{ last_row_id:committed.id } };
+  }
+  const id = res.meta.last_row_id;
+  const ai = await classifySubmission(env, sub);
+  await env.DB.prepare("UPDATE submissions SET ai_classification=? WHERE id=?").bind(JSON.stringify(ai),id).run().catch(()=>{});
+  return { ok:true, id, status:"pending", ai };
+}
+async function reviewSubmission(req,env,url,match,media) {
+  const [, rawId, action, file, photo] = match;
+  const id = Number(rawId);
+  const respond = (data,status=200) => json(data,status,privateHeaders);
+  if (req.method === "GET" && !rawId) {
+    const status = url.searchParams.get("status") || "pending";
+    if (!["pending","approved","rejected"].includes(status)) throw new SubmissionError("invalid submission status");
+    const page = parsePage(url,50);
+    if (!page) throw new SubmissionError("invalid pagination");
+    const [count,list] = await env.DB.batch([
+      env.DB.prepare("SELECT COUNT(*) AS n FROM submissions WHERE status=?").bind(status),
+      env.DB.prepare(`SELECT id,name,title_zh,category,themes,description,tags,author,licence,status,object_id,created_at,reviewed_at,
+        ai_classification,(preview_key!='') AS has_preview,preview_status,preview_flag FROM submissions
+        WHERE status=? ORDER BY id DESC LIMIT ? OFFSET ?`).bind(status,page.limit,page.offset)
+    ]);
+    return respond({ submissions:list.results,pagination:pageMeta(count.results[0].n,page) });
+  }
+  if (!(id && ((req.method === "GET" && file) || (req.method === "POST" && action && !file) || (req.method === "DELETE" && !action))))
+    throw new SubmissionError("method not allowed",405);
+  const row = await env.DB.prepare("SELECT * FROM submissions WHERE id=?").bind(id).first();
+  if (!row) throw new SubmissionError("not found",404);
+  if (file) {
+    const key = file === "model" ? row.model_key : row.preview_key;
+    const object = row.status !== "rejected" && key ? await env.BUCKET.get(key) : null;
+    if (!object) throw new SubmissionError("file missing",404);
+    return new Response(object.body,{headers:{...CORS,...privateHeaders,"Content-Type":object.httpMetadata?.contentType || "application/octet-stream"}});
+  }
+  if (action === "reject" || req.method === "DELETE") {
+    if (row.status === "pending")
+      await env.DB.prepare("UPDATE submissions SET status='rejected',reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(id).run();
+    const current = await env.DB.prepare("SELECT status FROM submissions WHERE id=?").bind(id).first();
+    if (!current || (action === "reject" && current.status !== "rejected")) throw new SubmissionError("not pending",409);
+    await removeAssets(env.BUCKET,[row.model_key,row.preview_key]);
+    if (action === "reject") return respond({ ok:true,rejected:id });
+    await env.DB.prepare("DELETE FROM submissions WHERE id=? AND status!='pending'").bind(id).run();
+    return respond({ deleted:id });
+  }
+  if (row.status !== "pending") throw new SubmissionError("not pending",409);
+  if (photo) {
+    if (!row.preview_key) throw new SubmissionError("no preview photo",404);
+    const status = photo === "approve" ? "approved" : photo === "reject" ? "rejected" : "flagged";
+    let flag = "";
+    if (photo === "flag") {
+      let body;
+      try { body = JSON.parse(new TextDecoder().decode(await readLimited(req,4096))); }
+      catch (error) { if (error instanceof SubmissionError) throw error; }
+      flag = (typeof body?.reason === "string" && body.reason.trim().slice(0,200)) || "inappropriate";
+    }
+    const result = await env.DB.prepare("UPDATE submissions SET preview_status=?,preview_flag=? WHERE id=? AND status='pending'")
+      .bind(status,flag,id).run();
+    if (!result.meta.changes) throw new SubmissionError("not pending",409);
+    return respond({ ok:true,id,preview_status:status,preview_flag:flag });
+  }
+  if (action === "classify") {
+    const ai = await classifySubmission(env,row);
+    const result = await env.DB.prepare("UPDATE submissions SET ai_classification=? WHERE id=? AND status='pending'")
+      .bind(JSON.stringify(ai),id).run();
+    if (!result.meta.changes) throw new SubmissionError("not pending",409);
+    return respond({ ok:true,id,ai });
+  }
+  const model = await env.BUCKET.get(row.model_key);
+  if (!model) throw new SubmissionError("model file missing",404);
+  const withPreview = row.preview_key && row.preview_status === "approved";
+  const preview = withPreview ? await env.BUCKET.get(row.preview_key) : null;
+  if (withPreview && !preview) throw new SubmissionError("approved preview file missing",409);
+  const suffix = id + "-" + crypto.randomUUID();
+  const modelKey = `models/submission-${suffix}.glb`;
+  const ext = withPreview ? row.preview_key.split(".").pop() : "";
+  if (withPreview && !["jpg","png","webp"].includes(ext)) throw new SubmissionError("invalid preview type",409);
+  const previewKey = withPreview ? `previews/submission-${suffix}.${ext}` : "";
+  const modelUrl = media + "/" + modelKey;
+  const thumbnailUrl = previewKey ? media + "/" + previewKey : "";
+  let publishing = false;
+  let objectId;
+  try {
+    await env.BUCKET.put(modelKey,await model.arrayBuffer(),{httpMetadata:{contentType:"model/gltf-binary"}});
+    if (preview) await env.BUCKET.put(previewKey,await preview.arrayBuffer(),{httpMetadata:{contentType:imageType(ext)}});
+    publishing = true;
+    const [inserted] = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO objects (name,title_zh,category,themes,description,tags,author,licence,model_url,thumbnail_url,source_spec)
+        SELECT name,title_zh,category,themes,description,tags,author,licence,?,?,source_spec FROM submissions
+        WHERE id=? AND status='pending' AND preview_status IS ?`).bind(modelUrl,thumbnailUrl,id,row.preview_status),
+      env.DB.prepare(`UPDATE submissions SET status='approved',object_id=(SELECT id FROM objects WHERE model_url=?),reviewed_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status='pending' AND EXISTS (SELECT 1 FROM objects WHERE model_url=?)`).bind(modelUrl,id,modelUrl)
+    ]);
+    if (!inserted.meta.changes) throw new SubmissionError("submission changed; reload the queue and try again",409);
+    objectId = inserted.meta.last_row_id;
+  } catch (error) {
+    const committed = publishing && !(error instanceof SubmissionError)
+      ? await env.DB.prepare("SELECT id FROM objects WHERE model_url=?").bind(modelUrl).first().catch(()=>undefined) : null;
+    if (committed === null) await discardAssets(env.BUCKET,[modelKey,previewKey]);
+    if (!committed) throw error;
+    objectId = committed.id;
+  }
+  return respond({ ok:true,object_id:objectId,model_url:modelUrl,thumbnail_url:thumbnailUrl });
 }
 
 // ---- Cloudflare Clef decision model: submission auto-classification ----
@@ -543,7 +792,7 @@ const OPENAPI = {
         { name: "commentId", in: "path", required: true, schema: { type: "integer", minimum: 1 } }],
       responses: { "200": { description: "Deleted" }, "401": errResp("unauthorized"), "404": errResp("Comment not found") } } },
     "/api/v1/submissions": { post: { tags: ["Submissions"], summary: "Submit a GLB for review (multipart)", operationId: "submitObject",
-      description: "Public submission, human review before publishing. Max 5/hour/IP. GLB max 20MB, preview JPG/PNG/WebP max 5MB.",
+      description: "Public submission, human review before publishing. Max 5 attempts/hour/IP and per account when signed in. Self-contained GLB v2 max 20MB, preview JPG/PNG/WebP max 5MB.",
       requestBody: { required: true, content: { "multipart/form-data": { schema: { type: "object",
         required: ["name", "title_zh", "author", "category", "licence", "model"],
         properties: { name: { type: "string" }, title_zh: { type: "string" }, category: { type: "string" },
@@ -821,7 +1070,7 @@ const MCP_TOOLS = [
     description: "List all theme slugs (cross-category collections) with object counts.",
     inputSchema: { type: "object", properties: {} } },
   { name: "upload_submission",
-    description: "Upload a GLB 3D model for human review (max 20MB, max 5/hour/IP). Provide exactly one of glb_base64 or glb_url (https). Optional preview_base64 image (JPG/PNG/WebP, max 5MB). The model is NOT published immediately; an admin approves it first. Required metadata: name, title_zh, author, category, licence.",
+    description: "Upload a self-contained GLB v2 for human review (max 20MB, max 5 attempts/hour/IP). Provide exactly one of glb_base64 or glb_url (allowed HTTPS asset origin). Optional preview_base64 image (JPG/PNG/WebP, max 5MB). Required metadata: name, title_zh, author, category, licence.",
     inputSchema: { type: "object", required: ["name","title_zh","author","category","licence"], properties: {
       name: { type: "string", description: "English name" },
       title_zh: { type: "string", description: "Chinese name" },
@@ -832,7 +1081,7 @@ const MCP_TOOLS = [
       description: { type: "string" },
       tags: { type: "string", description: "Comma-separated tags" },
       glb_base64: { type: "string", description: "Base64-encoded binary GLB (data: prefix allowed)" },
-      glb_url: { type: "string", description: "Public https URL of a .glb file to fetch" },
+      glb_url: { type: "string", description: "HTTPS .glb URL on the catalog or another configured asset origin" },
       preview_base64: { type: "string", description: "Optional base64 preview image" } } } },
   { name: "list_comments",
     description: "List visible comments on a 3D asset by object id.",
@@ -849,54 +1098,41 @@ const MCP_TOOLS = [
 ];
 const mcpText = (data) => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }] });
 const mcpErr = (msg) => ({ content: [{ type: "text", text: String(msg) }], isError: true });
-function b64ToBuf(s) {
-  const clean = String(s || "").replace(/^data:[^,]*,/, "").replace(/\s/g, "");
-  const bin = atob(clean);
-  const buf = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-  return buf.buffer;
+function b64ToBuf(value, limit) {
+  if (typeof value !== "string") throw new SubmissionError("invalid base64 file");
+  const encoded = value.replace(/^data:[^,]*,/, "").replace(/\s/g, "");
+  if (encoded.length > 4*Math.ceil(limit/3)) throw new SubmissionError("file too large", 413);
+  let decoded;
+  try { decoded = atob(encoded); }
+  catch { throw new SubmissionError("invalid base64 file"); }
+  if (decoded.length > limit) throw new SubmissionError("file too large", 413);
+  const bytes = new Uint8Array(decoded.length);
+  for (let i=0;i<bytes.length;i++) bytes[i]=decoded.charCodeAt(i);
+  return bytes.buffer;
 }
-async function fetchGlbUrl(rawUrl) {
-  let u; try { u = new URL(rawUrl); } catch { throw new Error("glb_url is not a valid URL"); }
-  let r;
-  for (let redirects = 0; ; redirects++) {
-    if (u.protocol !== "https:") throw new Error("glb_url must be https");
-    const host = u.hostname.toLowerCase().replace(/\.$/, "");
-    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") ||
-        /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.includes(":"))
-      throw new Error("glb_url host not allowed");
-    r = await fetch(u, { redirect: "manual" });
-    const location = r.headers.get("location");
-    if (![301, 302, 303, 307, 308].includes(r.status) || !location) break;
-    await r.body?.cancel();
-    if (redirects >= 5) throw new Error("too many glb_url redirects");
-    u = new URL(location, u);
+async function fetchGlbUrl(rawUrl, env, origin) {
+  const allowed = [origin, env.LINKED_ASSET_ORIGIN, ...(env.SUBMISSION_ASSET_ORIGINS || "").split(",").map(s=>s.trim())];
+  let url;
+  try { url = new URL(rawUrl); } catch { throw new SubmissionError("glb_url is not a valid URL"); }
+  const signal = AbortSignal.timeout(15000);
+  for (let redirects = 0; redirects <= 5; redirects++) {
+    if (url.protocol !== "https:" || url.username || url.password || !allowed.includes(url.origin) || !/\.glb$/i.test(url.pathname))
+      throw new SubmissionError("glb_url must be a .glb on an allowed HTTPS asset origin; use glb_base64 otherwise");
+    const r = await fetch(url, { redirect:"manual", signal });
+    const location = r.headers.get("Location");
+    if ([301,302,303,307,308].includes(r.status) && location) {
+      await r.body?.cancel();
+      url = new URL(location, url);
+      continue;
+    }
+    const type = r.headers.get("Content-Type")?.split(";",1)[0].trim().toLowerCase();
+    if (!r.ok || (type && !["model/gltf-binary","application/octet-stream"].includes(type))) {
+      await r.body?.cancel();
+      throw new SubmissionError("glb_url did not return a GLB file");
+    }
+    return (await readLimited(r, MAX_GLB)).buffer;
   }
-  if (!r.ok) {
-    await r.body?.cancel();
-    throw new Error("fetching glb_url failed: HTTP " + r.status);
-  }
-  const len = Number(r.headers.get("content-length") || 0);
-  if (len > MAX_GLB) {
-    await r.body?.cancel();
-    throw new Error("GLB too large (max 20MB)");
-  }
-  if (!r.body) return new ArrayBuffer(0);
-  let total = 0;
-  const chunks = [];
-  for await (const chunk of r.body) {
-    total += chunk.byteLength;
-    if (total > MAX_GLB) throw new Error("GLB too large (max 20MB)");
-    chunks.push(chunk);
-  }
-  const buffer = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    buffer.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return buffer.buffer;
+  throw new SubmissionError("too many glb_url redirects");
 }
 async function mcpCallTool(req, env, name, args) {
   args = args || {};
@@ -959,53 +1195,23 @@ async function mcpCallTool(req, env, name, args) {
   }
   if (name === "upload_submission") {
     if (!env.BUCKET) return mcpErr("storage not configured");
-    const ip = req.headers.get("CF-Connecting-IP") || "unknown";
-    const ipHash = await sha256(ip);
-    const recent = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM submissions WHERE ip_hash=? AND created_at > datetime('now','-1 hour')"
-    ).bind(ipHash).first();
-    if (recent && recent.n >= 5) return mcpErr("rate limit: max 5 submissions per hour");
-    const get = (k, max=2000) => String(args[k] || "").trim().slice(0, max);
-    const sub = { name: get("name",200), title_zh: get("title_zh",200),
-      category: get("category",50), themes: get("themes",500),
-      description: get("description"), tags: get("tags",500),
-      author: get("author",200), licence: get("licence",100) };
-    if (!sub.name || !sub.title_zh || !sub.author) return mcpErr("name, title_zh and author required");
-    if (!CATEGORIES.includes(sub.category)) return mcpErr("invalid category; use one of " + CATEGORIES.join(", "));
-    if (!LICENCES.includes(sub.licence)) return mcpErr("invalid licence; use one of " + LICENCES.join(" | "));
-    sub.themes = sub.themes.split(",").map(s=>s.trim()).filter(s=>/^[a-z0-9-]{1,40}$/.test(s)).slice(0,5).join(",");
-    if (!!args.glb_base64 === !!args.glb_url)
-      return mcpErr("provide exactly one of glb_base64 or glb_url");
-    let modelBuf;
     try {
-      modelBuf = args.glb_url ? await fetchGlbUrl(String(args.glb_url)) : b64ToBuf(args.glb_base64);
-    } catch (e) { return mcpErr(e.message || "could not read GLB"); }
-    if (modelBuf.byteLength > MAX_GLB) return mcpErr("GLB too large (max 20MB)");
-    if (String.fromCharCode(...new Uint8Array(modelBuf.slice(0,4))) !== "glTF")
-      return mcpErr("model must be a binary GLB file");
-    let previewBuf = null, pext = null;
-    if (args.preview_base64) {
-      try { previewBuf = b64ToBuf(args.preview_base64); } catch { return mcpErr("preview_base64 is not valid base64"); }
-      if (previewBuf.byteLength > MAX_IMG) return mcpErr("preview too large (max 5MB)");
-      pext = imgExt(previewBuf);
-      if (!pext) return mcpErr("preview must be JPG, PNG or WebP");
+      const sub = submissionMetadata(args);
+      if (!!args.glb_base64 === !!args.glb_url) return mcpErr("provide exactly one of glb_base64 or glb_url");
+      const ipHash = await submissionIp(req);
+      const quota = await reserveQuota(env, "submission_attempts", ipHash, null, 5);
+      if (!quota.meta.changes) return mcpErr("rate limit: max 5 submissions per hour");
+      const model = args.glb_url ? await fetchGlbUrl(args.glb_url, env, env.SITE_ORIGIN || new URL(req.url).origin)
+        : b64ToBuf(args.glb_base64, MAX_GLB);
+      const preview = args.preview_base64 === undefined ? null : b64ToBuf(args.preview_base64, MAX_IMG);
+      const { id, ai } = await storeSubmission(env, sub, model, preview, ipHash);
+      return mcpText({ ok:true, submission_id:id, status:"pending",
+        message:"Uploaded for human review. It will appear in the database after admin approval.", ai });
+    } catch (error) {
+      if (error instanceof SubmissionError) return mcpErr(error.message);
+      console.error("MCP submission failed", error);
+      return mcpErr("submission unavailable; try again");
     }
-    const uuid = crypto.randomUUID();
-    const modelKey = `submissions/${uuid}/model.glb`;
-    const previewKey = pext ? `submissions/${uuid}/preview.${pext}` : "";
-    await env.BUCKET.put(modelKey, modelBuf, { httpMetadata: { contentType: "model/gltf-binary" } });
-    if (previewBuf) await env.BUCKET.put(previewKey, previewBuf,
-      { httpMetadata: { contentType: pext==="jpg"?"image/jpeg":"image/"+pext } });
-    const res = await env.DB.prepare(
-      `INSERT INTO submissions (name,title_zh,category,themes,description,tags,author,licence,model_key,preview_key,ip_hash)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`
-    ).bind(sub.name,sub.title_zh,sub.category,sub.themes,sub.description,sub.tags,sub.author,sub.licence,modelKey,previewKey,ipHash).run();
-    const ai = await classifySubmission(env, sub);
-    await env.DB.prepare("UPDATE submissions SET ai_classification=? WHERE id=?")
-      .bind(JSON.stringify(ai), res.meta.last_row_id).run().catch(()=>{});
-    return mcpText({ ok: true, submission_id: res.meta.last_row_id, status: "pending",
-      message: "Uploaded for human review. It will appear in the database after admin approval.",
-      ai });
   }
   return mcpErr("unknown tool: " + name);
 }
@@ -1019,7 +1225,10 @@ async function handleMcp(req, env, origin) {
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "method not allowed" } },
       405, { Allow: "GET, POST, OPTIONS" });
   let msg;
-  try { msg = await req.json(); } catch {
+  if (!validBrowserOrigin(req, origin)) return json({ jsonrpc:"2.0", id:null, error:{ code:-32000, message:"origin not allowed" } },403);
+  try { msg = JSON.parse(new TextDecoder().decode(await readLimited(req, MAX_MCP))); } catch (error) {
+    if (error instanceof SubmissionError)
+      return json({ jsonrpc:"2.0", id:null, error:{ code:-32000, message:error.message } },error.status);
     return json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "parse error" } }, 400);
   }
   const reply = (id, result) => json({ jsonrpc: "2.0", id, result });
@@ -1027,7 +1236,7 @@ async function handleMcp(req, env, origin) {
   const one = async (m) => {
     const id = m && m.id !== undefined ? m.id : null;
     const method = m && m.method;
-    if (!method) return fail(id, -32600, "invalid request");
+    if (typeof method !== "string" || !method) return fail(id, -32600, "invalid request");
     if (method.startsWith("notifications/")) return null; // no response
     if (method === "initialize") {
       const want = m.params && m.params.protocolVersion;
@@ -1456,171 +1665,86 @@ export default class extends WorkerEntrypoint {
 
     // ---- Vibe create (member-only: Authgear JWT required) ----
     if (path === "/api/vibe") {
-      if (req.method !== "POST") return json({ error: "method not allowed" }, 405, { Allow: "POST, OPTIONS" });
+      if (req.method !== "POST") return json({ error:"method not allowed" },405,{ Allow:"POST, OPTIONS" });
+      if (!validBrowserOrigin(req, WEB_ORIGIN)) return json({ error:"origin not allowed" },403);
       const user = await authUser(req, env);
-      if (!user) return json({ error: "login_required", message: "Log in to use AI create" }, 401);
-      const mrow = await memberRow(env, user);
-      if (!mrow || mrow.status !== "approved") return waitlistDenied(mrow);
-      if (Number(req.headers.get("Content-Length") || 0) > 40000) return json({ error: "request too large" }, 413);
-      const body = await req.json().catch(() => null);
-      const prompt = String((body && body.prompt) || "").trim().slice(0, 300);
-      if (!prompt) return json({ error: "prompt required" }, 400);
-      const ip = req.headers.get("CF-Connecting-IP") || "unknown";
-      const ipHash = await sha256(ip);
-      const userHash = await sha256(String(user.sub || user.email || "member"));
-      await env.DB.prepare("CREATE TABLE IF NOT EXISTS vibe_generations (id INTEGER PRIMARY KEY AUTOINCREMENT, ip_hash TEXT, user_hash TEXT, created_at TEXT DEFAULT (datetime('now')))").run();
-      const recent = await env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM vibe_generations WHERE (ip_hash=? OR user_hash=?) AND created_at > datetime('now','-1 hour')"
-      ).bind(ipHash, userHash).first();
-      if (recent && recent.n >= 20) return json({ error: "rate limit: max 20 generations per hour" }, 429);
-      const ins = await env.DB.prepare("INSERT INTO vibe_generations (ip_hash,user_hash) VALUES (?,?)").bind(ipHash, userHash).run();
-      let spec = null, diff = null;
-      try { const g = await vibeGenerate(env, prompt, body.spec || null, body.lang, body.mode);
-        if (g) { spec = g.spec; diff = g.diff; } } catch (e) { spec = null; }
-      if (!spec) {
-        // Failed generations must not burn the member's 20/hour quota.
+      if (!user) return json({ error:"login_required", message:"Log in to use AI create" },401);
+      const row = await memberRow(env, user);
+      if (!row || row.status !== "approved") return waitlistDenied(row);
+      let body;
+      try { body = JSON.parse(new TextDecoder().decode(await readLimited(req,40000))); }
+      catch (error) { return json({ error:error instanceof SubmissionError ? error.message : "invalid JSON" },error.status || 400); }
+      const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+      if (!prompt || prompt.length > 300) return json({ error:"prompt must be 1–300 characters" },400);
+      const ipHash = await submissionIp(req), userHash = await sha256(user.sub);
+      const ins = await reserveQuota(env,"vibe_generations",ipHash,userHash,20);
+      if (!ins.meta.changes) return json({ error:"rate limit: max 20 generations per hour" },429);
+      let result;
+      try { result = await vibeGenerate(env,prompt,body.spec || null,body.lang,body.mode); } catch {}
+      if (!result?.spec) {
         await env.DB.prepare("DELETE FROM vibe_generations WHERE id=?").bind(ins.meta.last_row_id).run().catch(()=>{});
-        return json({ error: "generation_failed", message: "AI generation failed; local template fallback applies" }, 502);
+        return json({ error:"generation_failed", message:"AI generation failed; local template fallback applies" },502);
       }
-      return json({ ok: true, spec, diff, model: "@cf/meta/llama-3.1-8b-instruct",
-        remaining_this_hour: Math.max(0, 19 - (recent ? recent.n : 0)) });
+      const recent = await env.DB.prepare(`SELECT MAX(
+        (SELECT COUNT(*) FROM vibe_generations WHERE ip_hash=? AND created_at>datetime('now','-1 hour')),
+        (SELECT COUNT(*) FROM vibe_generations WHERE user_hash=? AND created_at>datetime('now','-1 hour'))
+      ) AS n`)
+        .bind(ipHash,userHash).first();
+      return json({ ok:true, ...result, model:"@cf/meta/llama-3.1-8b-instruct", remaining_this_hour:Math.max(0,20-recent.n) });
     }
 
     // ---- Submissions (public submit, admin review) ----
     if (req.method === "POST" && path === "/api/submissions") {
-      if (!env.BUCKET) return json({ error: "storage not configured" }, 503);
-      const ip = req.headers.get("CF-Connecting-IP") || "unknown";
-      const ipHash = await sha256(ip);
-      const recent = await env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM submissions WHERE ip_hash=? AND created_at > datetime('now','-1 hour')"
-      ).bind(ipHash).first();
-      if (recent && recent.n >= 5) return json({ error: "rate limit: max 5 submissions per hour" }, 429);
-      let form;
-      try { form = await req.formData(); } catch { return json({ error: "expected multipart form" }, 400); }
-      if (String(form.get("website") || "")) return json({ ok: true }); // honeypot: silently drop
-      const get = (k, max=2000) => String(form.get(k) || "").trim().slice(0, max);
-      const sub = { name: get("name",200), title_zh: get("title_zh",200),
-        category: get("category",50), themes: get("themes",500),
-        description: get("description"), tags: get("tags",500),
-        author: get("author",200), licence: get("licence",100) };
-      if (!sub.name || !sub.title_zh || !sub.author) return json({ error: "name, title_zh and author required" }, 400);
-      // Member submissions (/create sends a JWT): a present-but-invalid token
-      // is a 401, and the author is taken from the verified identity, never
-      // the form, so members cannot publish under someone else's name.
-      // No Authorization header = existing public submission path, unchanged.
-      if (req.headers.get("Authorization")) {
-        const member = await authUser(req, env);
-        if (!member) return json({ error: "login_required" }, 401);
-        const mrow2 = await memberRow(env, member);
-        if (!mrow2 || mrow2.status !== "approved") return waitlistDenied(mrow2);
-        sub.author = String(member.name || (member.email ? String(member.email).split("@")[0] : sub.author)).slice(0, 200);
+      if (!validBrowserOrigin(req,WEB_ORIGIN)) return json({ error:"origin not allowed" },403);
+      if (!env.BUCKET) return json({ error:"storage not configured" },503);
+      try {
+        let member;
+        if (req.headers.has("Authorization")) {
+          member = await authUser(req, env);
+          if (!member) return json({ error:"login_required" },401);
+          const row = await memberRow(env,member);
+          if (!row || row.status !== "approved") return waitlistDenied(row);
+        }
+        const contentType = req.headers.get("Content-Type") || "";
+        if (!/^multipart\/form-data\s*;/i.test(contentType)) throw new SubmissionError("expected multipart form");
+        const ipHash = await submissionIp(req), userHash = member ? await sha256(member.sub) : null;
+        const quota = await reserveQuota(env,"submission_attempts",ipHash,userHash,5);
+        if (!quota.meta.changes) return json({ error:"rate limit: max 5 submissions per hour" },429);
+        const bytes = await readLimited(req,MAX_FORM);
+        const form = await new Response(bytes,{headers:{"Content-Type":contentType}}).formData()
+          .catch(()=>{ throw new SubmissionError("expected multipart form"); });
+        if (form.get("website")) return json({ ok:true });
+        const input = {};
+        for (const key of [...Object.keys(SUBMISSION_FIELDS),"model","preview","source_spec"]) {
+          const values = form.getAll(key);
+          if (values.length > 1) throw new SubmissionError("duplicate " + key);
+          if (values.length && key in SUBMISSION_FIELDS) input[key] = values[0];
+        }
+        const sub = submissionMetadata(input,member);
+        const rawSpec = form.get("source_spec");
+        const sourceSpec = rawSpec === null ? null : typeof rawSpec === "string" ? sourceSpecJSON(rawSpec) : "";
+        if (sourceSpec === "") throw new SubmissionError(BAD_SOURCE_SPEC);
+        const model = await multipartFile(form.get("model"),"model"), preview = await multipartFile(form.get("preview"),"preview");
+        return json(await storeSubmission(env,sub,model,preview,ipHash,sourceSpec),201);
+      } catch (error) {
+        if (error instanceof SubmissionError) return json({ error:error.message },error.status);
+        console.error("submission failed",error);
+        return json({ error:"submission unavailable; try again" },503);
       }
-      if (!CATEGORIES.includes(sub.category)) return json({ error: "invalid category" }, 400);
-      if (!LICENCES.includes(sub.licence)) return json({ error: "invalid licence" }, 400);
-      const rawSpec=form.get("source_spec"),sourceSpec=rawSpec===null?null:(typeof rawSpec==="string"?sourceSpecJSON(rawSpec):"");
-      if(sourceSpec==="")return json({error:BAD_SOURCE_SPEC},400);
-      sub.themes = sub.themes.split(",").map(s=>s.trim()).filter(s=>/^[a-z0-9-]{1,40}$/.test(s)).slice(0,5).join(",");
-      const model = form.get("model"), preview = form.get("preview");
-      if (!model || typeof model.arrayBuffer !== "function") return json({ error: "GLB file required" }, 400);
-      if (model.size > MAX_GLB) return json({ error: "GLB too large (max 20MB)" }, 413);
-      const modelBuf = await model.arrayBuffer();
-      if (String.fromCharCode(...new Uint8Array(modelBuf.slice(0,4))) !== "glTF")
-        return json({ error: "model must be a binary GLB file" }, 400);
-      let previewBuf = null, pext = null;
-      if (preview && typeof preview.arrayBuffer === "function" && preview.size > 0) {
-        if (preview.size > MAX_IMG) return json({ error: "preview too large (max 5MB)" }, 413);
-        previewBuf = await preview.arrayBuffer();
-        pext = imgExt(previewBuf);
-        if (!pext) return json({ error: "preview must be JPG, PNG or WebP" }, 400);
-      }
-      const uuid = crypto.randomUUID();
-      const modelKey = `submissions/${uuid}/model.glb`;
-      const previewKey = pext ? `submissions/${uuid}/preview.${pext}` : "";
-      await env.BUCKET.put(modelKey, modelBuf, { httpMetadata: { contentType: "model/gltf-binary" } });
-      if (previewBuf) await env.BUCKET.put(previewKey, previewBuf, { httpMetadata: { contentType: pext==="jpg"?"image/jpeg":"image/"+pext } });
-      const res = await env.DB.prepare(
-        `INSERT INTO submissions (name,title_zh,category,themes,description,tags,author,licence,model_key,preview_key,ip_hash,source_spec)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
-      ).bind(sub.name,sub.title_zh,sub.category,sub.themes,sub.description,sub.tags,sub.author,sub.licence,modelKey,previewKey,ipHash,sourceSpec).run();
-      const ai = await classifySubmission(env, sub);
-      await env.DB.prepare("UPDATE submissions SET ai_classification=? WHERE id=?")
-        .bind(JSON.stringify(ai), res.meta.last_row_id).run().catch(()=>{});
-      return json({ ok: true, id: res.meta.last_row_id, status: "pending", ai }, 201);
     }
 
     const sm = path.match(/^\/api\/submissions(?:\/(\d+)(?:\/(approve|reject|classify|file\/(model|preview)|preview\/(approve|reject|flag)))?)?$/);
     if (sm) {
-      if (!(await isAdmin(req, env))) return json({ error: "unauthorized" }, 401);
-      const sid = sm[1] ? Number(sm[1]) : null;
-      if (req.method === "GET" && !sid) {
-        const status = url.searchParams.get("status") || "pending";
-        const { results } = await env.DB.prepare(
-          "SELECT id,name,title_zh,category,themes,description,tags,author,licence,status,object_id,created_at,reviewed_at,ai_classification,(preview_key!='') AS has_preview,preview_status,preview_flag FROM submissions WHERE status=? ORDER BY id DESC"
-        ).bind(status).all();
-        return json({ submissions: results });
+      if (!isRead && !validBrowserOrigin(req,WEB_ORIGIN)) return json({ error:"origin not allowed" },403,privateHeaders);
+      if (!(await isAdmin(req, env))) return json({ error: "unauthorized" }, 401,privateHeaders);
+      if (sm[1] && (!Number.isSafeInteger(Number(sm[1])) || Number(sm[1]) < 1)) return json({ error:"invalid submission id" },400,privateHeaders);
+      try {
+        return await reviewSubmission(req,env,url,sm,PUBLIC_R2);
+      } catch (error) {
+        if (error instanceof SubmissionError) return json({ error:error.message },error.status,privateHeaders);
+        console.error("submission review failed",error);
+        return json({ error:"review unavailable; try again" },503,privateHeaders);
       }
-      const row = sid ? await env.DB.prepare("SELECT * FROM submissions WHERE id=?").bind(sid).first() : null;
-      if (sid && !row) return json({ error: "not found" }, 404);
-      if (req.method === "GET" && sm[3]) {
-        const key = sm[3] === "model" ? row.model_key : row.preview_key;
-        if (!key) return json({ error: "no file" }, 404);
-        const obj = await env.BUCKET.get(key);
-        if (!obj) return json({ error: "file missing" }, 404);
-        return new Response(obj.body, { headers: { "Content-Type": obj.httpMetadata?.contentType || "application/octet-stream", ...CORS } });
-      }
-      if (req.method === "POST" && sm[4]) {
-        // Photo-only review, separate from whole-submission approve/reject.
-        if (!row.preview_key) return json({ error: "no preview photo" }, 404);
-        const action = sm[4];
-        const status = action === "approve" ? "approved" : action === "reject" ? "rejected" : "flagged";
-        const body = await req.json().catch(() => ({}));
-        const flag = action === "flag" ? String(body.reason || "inappropriate").slice(0, 200) : "";
-        await env.DB.prepare("UPDATE submissions SET preview_status=?,preview_flag=? WHERE id=?")
-          .bind(status, flag, sid).run();
-        return json({ ok: true, id: sid, preview_status: status, preview_flag: flag });
-      }
-      if (req.method === "POST" && sm[2] === "classify") {
-        const ai = await classifySubmission(env, row);
-        await env.DB.prepare("UPDATE submissions SET ai_classification=? WHERE id=?")
-          .bind(JSON.stringify(ai), sid).run();
-        return json({ ok: true, id: sid, ai });
-      }
-      if (req.method === "POST" && sm[2] === "approve") {
-        if (row.status !== "pending") return json({ error: "not pending" }, 409);
-        const modelKey = `models/submission-${sid}.glb`;
-        const mobj = await env.BUCKET.get(row.model_key);
-        if (!mobj) return json({ error: "model file missing" }, 404);
-        await env.BUCKET.put(modelKey, await mobj.arrayBuffer(), { httpMetadata: { contentType: "model/gltf-binary" } });
-        let thumb = "";
-        if (row.preview_key && row.preview_status === 'approved') {
-          const ext = row.preview_key.split(".").pop();
-          const pkey = `previews/submission-${sid}.${ext}`;
-          const pobj = await env.BUCKET.get(row.preview_key);
-          if (pobj) { await env.BUCKET.put(pkey, await pobj.arrayBuffer(), { httpMetadata: pobj.httpMetadata }); thumb = `${PUBLIC_R2}/${pkey}`; }
-        }
-        const [res] = await env.DB.batch([env.DB.prepare(
-          `INSERT INTO objects (name,title_zh,category,themes,description,tags,author,licence,model_url,thumbnail_url,source_spec)
-           SELECT name,title_zh,category,themes,description,tags,author,licence,?,?,source_spec FROM submissions WHERE id=? AND status='pending'`
-        ).bind(`${PUBLIC_R2}/${modelKey}`,thumb,sid),
-          env.DB.prepare("UPDATE submissions SET status='approved',object_id=last_insert_rowid(),reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
-            .bind(sid)]);
-        if (!res.meta.changes) return json({ error: "not pending" }, 409);
-        return json({ ok: true, object_id: res.meta.last_row_id, model_url: `${PUBLIC_R2}/${modelKey}` });
-      }
-      if (req.method === "POST" && sm[2] === "reject") {
-        const rejected = await env.DB.prepare("UPDATE submissions SET status='rejected',reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(sid).run();
-        if (!rejected.meta.changes) return json({ error: "not pending" }, 409);
-        await env.BUCKET.delete(row.model_key).catch(()=>{});
-        if (row.preview_key) await env.BUCKET.delete(row.preview_key).catch(()=>{});
-        return json({ ok: true, rejected: sid });
-      }
-      if (req.method === "DELETE" && sid) {
-        await env.BUCKET.delete(row.model_key).catch(()=>{});
-        if (row.preview_key) await env.BUCKET.delete(row.preview_key).catch(()=>{});
-        await env.DB.prepare("DELETE FROM submissions WHERE id=?").bind(sid).run();
-        return json({ deleted: sid });
-      }
-      return json({ error: "method not allowed" }, 405);
     }
 
 
@@ -1637,8 +1761,7 @@ export default class extends WorkerEntrypoint {
         return json(result, 200, { "X-Total-Count": String(result.pagination.total), "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120" });
       }
       if (req.method === "POST" && !cid) {
-        const auth = req.headers.get("Authorization") || "";
-        const user = (env.ADMIN_TOKEN && auth === `Bearer ${env.ADMIN_TOKEN}`)
+        const user = hasAdminToken(req,env)
           ? { sub: "admin", name: "Admin" } : await authUser(req, env);
         if (!user) return json({ error: "login_required", message: "Please log in or create an account to comment." }, 401);
         if (user.sub !== "admin") { const crow = await memberRow(env, user); if (!crow || crow.status !== "approved") return waitlistDenied(crow); }
@@ -1661,8 +1784,7 @@ export default class extends WorkerEntrypoint {
     const dm = path.match(/^\/api\/objects\/(\d+)\/download$/);
     if (dm && !isRead) return json({ error: "method not allowed" }, 405, { Allow: "GET, HEAD, OPTIONS" });
     if (dm && isRead) {
-      const auth=req.headers.get("Authorization")||"";
-      const user=(env.ADMIN_TOKEN&&auth===`Bearer ${env.ADMIN_TOKEN}`)?{admin:true}:await authUser(req,env);
+      const user=hasAdminToken(req,env)?{admin:true}:await authUser(req,env);
       if(!user) return json({ error: "login_required", message: "Please log in or create an account to download." }, 401);
       if(!user.admin){const drow=await memberRow(env,user); if(!drow||drow.status!=="approved") return waitlistDenied(drow);}
       const row=await env.DB.prepare("SELECT * FROM objects WHERE id=?").bind(Number(dm[1])).first();

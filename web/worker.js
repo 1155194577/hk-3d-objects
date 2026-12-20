@@ -801,7 +801,7 @@ function openSubmit(){
   +'<form class="form" id="submitForm">'
   +'<label for="submit-name">'+esc(d.fName)+' *</label><input type="text" id="submit-name" name="name" required maxlength="200">'
   +'<label for="submit-title-zh">'+esc(d.fTitleZh)+' *</label><input type="text" id="submit-title-zh" name="title_zh" required maxlength="200">'
-  +'<label>'+esc(d.fCategory)+'</label><select name="category">'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(catLabel(c))+'</option>').join("")+'</select>'
+  +'<label>'+esc(d.fCategory)+'</label><select name="category">'+["transport","food","street","culture","buildings","convenience"].map(c=>'<option value="'+c+'">'+esc(catLabel(c))+'</option>').join("")+'</select>'
   +'<label>'+esc(d.fThemes)+'</label><div class="checks">'+themesList.map(x=>'<label><input type="checkbox" name="theme" value="'+esc(x.theme)+'">'+esc(themeLabel(x.theme))+'</label>').join("")+'</div>'
   +'<label>'+esc(d.fDesc)+'</label><textarea name="description" rows="3" maxlength="2000"></textarea>'
   +'<label>'+esc(d.fTags)+'</label><input type="text" name="tags" maxlength="500">'
@@ -810,7 +810,7 @@ function openSubmit(){
   +'<label>'+esc(d.fModel)+' *</label><input type="file" name="model" accept=".glb,model/gltf-binary" required>'
   +'<label>'+esc(d.fPreview)+'</label><input type="file" name="preview" accept="image/jpeg,image/png,image/webp">'
   +'<input type="text" name="website" class="hp" tabindex="-1" autocomplete="off">'
-  +'<p id="submitMsg" class="hint"></p>'
+  +'<p id="submitMsg" class="hint" role="status"></p>'
   +'<button class="closebtn" type="submit" id="submitSend">'+esc(d.submitSend)+'</button> '
   +'<button class="search-shortcut" type="button" onclick="closeSubmit()">'+esc(d.close)+'</button></form>';
   submitModal.style.display="flex";syncModalLock();
@@ -863,7 +863,7 @@ function adminBearer(){
  if(authGet("hk3d-admin-kind")==="authgear")return authGet("hk3d-access")||adminToken();
  return adminToken();}
 function adminTouch(){if(adminToken()&&authGet("hk3d-admin-kind")!=="authgear")authSet("hk3d-admin-exp",String(Date.now()+ADMIN_TTL));}
-function adminLogout(msg){authClear();
+function adminLogout(msg){authClear();clearReviewFiles();
  if(adminTimer)clearInterval(adminTimer);if(typeof renderAuthArea==="function")renderAuthArea();renderAdmin(msg||"已登出 / Logged out");}
 async function adminFetch(path,opts={}){
   const token=adminBearer();
@@ -1103,7 +1103,7 @@ async function renderAdmin(msg){
    +'<p><button class="closebtn" type="submit">載入 / Load</button></p></form>'
    +(token?'<h3>渠道流量 / Channel traction（/go 連結點擊）</h3><div id="attributionList"></div>':"")
    +(token?'<h3 style="margin-top:32px">Beta waitlist 會員審核 / Beta waitlist members</h3><div id="memberList"></div>':"")
-   +(token?'<h3 style="margin-top:32px">待審核提交 / Pending submissions</h3><div id="adminList"></div>':"")
+   +(token?'<h3 style="margin-top:32px">待審核提交 / Pending submissions</h3><p id="reviewStatus" role="status"></p><div id="adminList"></div>':"")
    +(token?'<h3 style="margin-top:32px">物件管理 / Manage objects</h3>'
      +'<div class="adminsearch"><input type="text" id="objSearch" placeholder="搜尋物件：名稱 / 中文 / tags / Search objects">'
      +'<button class="editbtn" type="button" id="objSearchBtn">搜尋 / Search</button></div>'
@@ -1166,18 +1166,41 @@ async function loadMembers(){
     if(rr.ok)loadMembers();else{btn.disabled=false;alert("Error "+rr.status);}
   }));
 }
-async function loadPending(){
-  const list=document.getElementById("adminList");if(!list)return;list.innerHTML="Loading…";
-  const r=await adminFetch("/api/submissions?status=pending");
-  if(!r.ok){list.innerHTML="Error "+r.status+"（檢查 token / check token）";return;}
-  const data=await r.json();
-  if(!data.submissions.length){list.innerHTML="<p>冇待審核提交 / No pending submissions.</p>";return;}
-  list.innerHTML='<p class="en">先審相片，再批准整個提交。未批准嘅相唔會公開做預覽圖。/ Review the photo first; only an approved photo is published as thumbnail.</p>'
+let reviewUrls = [];
+function clearReviewFiles(){
+  for(const url of reviewUrls)URL.revokeObjectURL(url);
+  reviewUrls=[];
+}
+function reviewStatus(message){
+  const status=document.getElementById("reviewStatus");
+  if(status)status.textContent=message;
+}
+async function loadPending(offset=0){
+  const list=document.getElementById("adminList");if(!list)return;
+  clearReviewFiles();
+  const view=document.createElement("div");
+  view.textContent="Loading…";
+  list.replaceChildren(view);
+  let data;
+  try{
+    const r=await adminFetch("/api/submissions?status=pending&limit=10&offset="+offset);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    data=await r.json();
+  }catch(e){
+    view.textContent="未能載入 / Could not load submissions: "+e.message+" ";
+    const retry=document.createElement("button");retry.textContent="重試 / Retry";
+    retry.onclick=()=>loadPending(offset);view.append(retry);return;
+  }
+  if(!view.isConnected)return;
+  if(!data.submissions.length&&offset){return loadPending(Math.max(0,offset-10));}
+  if(!data.submissions.length){view.textContent="冇待審核提交 / No pending submissions.";return;}
+  view.dataset.offset=offset;
+  view.innerHTML='<p class="en">先審相片，再批准整個提交。未批准嘅相唔會公開做預覽圖。/ Review the photo first; only an approved photo is published as thumbnail.</p>'
    +data.submissions.map(x=>{const ps=x.preview_status||"pending";return '<div class="subcard" id="sub-'+x.id+'"><b>#'+x.id+" "+esc(x.name)+" / "+esc(x.title_zh)+'</b>'
    +'<p class="en">'+esc(x.category)+" · "+esc(x.themes||"-")+" · "+esc(x.author)+" · "+esc(x.licence)+" · "+esc(x.created_at)+'</p>'
    +'<p>'+esc(x.description||"")+'</p><p class="en">tags: '+esc(x.tags||"-")+'</p>'
    +aiLine(x)
-   +'<div id="subprev-'+x.id+'"></div>'
+   +'<button type="button" data-review-files="'+x.id+'">查看附件 / Load files</button><div id="subprev-'+x.id+'"></div>'
    +(x.has_preview?'<div class="photobar"><span class="pstatus '+esc(ps)+'">相片 / Photo: '+esc(ps)+(x.preview_flag?" · "+esc(x.preview_flag):"")+'</span>'
      +'<button class="okbtn" onclick="reviewPhoto('+x.id+',\\'approve\\')">批准相片</button>'
      +'<button class="nobtn" onclick="reviewPhoto('+x.id+',\\'reject\\')">拒絕相片</button>'
@@ -1185,38 +1208,70 @@ async function loadPending(){
      :'<p class="en">冇預覽相 / No preview photo</p>')
    +'<div class="photobar"><button class="okbtn" onclick="reviewSub('+x.id+',\\'approve\\')">批准提交 / Approve</button>'
    +'<button class="nobtn" onclick="reviewSub('+x.id+',\\'reject\\')">拒絕提交 / Reject</button></div></div>';}).join("");
-  for(const x of data.submissions){
-    const holder=document.getElementById("subprev-"+x.id);
-    if(x.has_preview){
-      const pr=await adminFetch("/api/submissions/"+x.id+"/file/preview");
-      if(pr.ok){const img=document.createElement("img");img.className="photobig";img.alt="預覽相 / preview photo #"+x.id;
-        img.title="撳一下放大 / Click to zoom";img.src=URL.createObjectURL(await pr.blob());
-        img.addEventListener("click",()=>img.classList.toggle("zoom"));holder.appendChild(img);}
-    }
-    const mr=await adminFetch("/api/submissions/"+x.id+"/file/model");
-    if(mr.ok){
-      const mv=document.createElement("model-viewer");
-      mv.src=URL.createObjectURL(await mr.blob());mv.setAttribute("camera-controls","");mv.setAttribute("autoplay","");mv.setAttribute("exposure","1.8");mv.setAttribute("environment-image","neutral");mv.setAttribute("shadow-intensity","0.6");mv.setAttribute("shadow-softness","0.8");mv.setAttribute("tone-mapping","neutral");
-      mv.style.cssText="width:100%;height:300px;background:#f8fafc;border-radius:12px";
-      holder.appendChild(mv);
-    }
+
+  for(const button of view.querySelectorAll("[data-review-files]")){
+    const item=data.submissions.find(x=>String(x.id)===button.dataset.reviewFiles);
+    button.onclick=async()=>{
+      button.disabled=true;
+      const holder=document.getElementById("subprev-"+item.id);
+      holder.textContent="Loading…";
+      let failed=false;
+      const load=async(kind)=>{
+        const r=await adminFetch("/api/submissions/"+item.id+"/file/"+kind);
+        if(!r.ok)throw new Error(kind+" HTTP "+r.status);
+        const blob=await r.blob();
+        if(!holder.isConnected)return;
+        const address=URL.createObjectURL(blob);
+        reviewUrls.push(address);
+        if(kind==="preview"){
+          const img=document.createElement("img");img.className="photobig";img.alt="預覽相 / Preview photo";
+          img.src=address;img.onclick=()=>img.classList.toggle("zoom");holder.append(img);
+        }else{
+          const mv=document.createElement("model-viewer");mv.src=address;mv.setAttribute("camera-controls","");
+          mv.style.cssText="width:100%;height:300px;background:#f8fafc;border-radius:12px";holder.append(mv);
+        }
+      };
+      holder.replaceChildren();
+      for(const kind of item.has_preview?["preview","model"]:["model"]){
+        try{await load(kind);}catch(e){failed=true;const line=document.createElement("p");line.textContent="附件未能載入 / File unavailable: "+e.message;holder.append(line);}
+      }
+      if(failed)button.disabled=false;else button.remove();
+    };
   }
+  for(const [position,label] of [[data.pagination.prev_offset,"上一頁 / Previous"],[data.pagination.next_offset,"下一頁 / Next"]]){
+    if(position===null)continue;
+    const button=document.createElement("button");button.textContent=label;button.onclick=()=>loadPending(position);view.append(button);
+  }
+}
+async function runReview(id,path,body,success){
+  const card=document.getElementById("sub-"+id);
+  if(!card||card.dataset.busy)return;
+  const offset=Number(card.parentElement.dataset.offset);
+  const buttons=[...card.querySelectorAll("button:not(:disabled)")];
+  card.dataset.busy="true";
+  buttons.forEach(b=>b.disabled=true);
+  reviewStatus("處理中 / Saving #"+id+"…");
+  try{
+    const r=await adminFetch("/api/submissions/"+id+"/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok){
+      if(r.status===409)await loadPending(offset);
+      throw new Error(data.error||"HTTP "+r.status);
+    }
+    reviewStatus(success(data));
+    await loadPending(offset);
+  }catch(e){reviewStatus("未能儲存 / Could not save #"+id+": "+e.message);}
+  finally{delete card.dataset.busy;buttons.forEach(b=>b.disabled=false);}
 }
 async function reviewPhoto(id,action){
   let body=null;
   if(action==="flag"){const reason=prompt("標記原因 / Flag reason","inappropriate");if(reason===null)return;body=JSON.stringify({reason});}
   else if(!confirm(action+" photo of submission #"+id+"?"))return;
-  const r=await adminFetch("/api/submissions/"+id+"/preview/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body});
-  const data=await r.json().catch(()=>({}));
-  alert(r.ok?("相片狀態 / Photo: "+data.preview_status):("Error "+r.status+" "+(data.error||"")));
-  loadPending();
+  await runReview(id,"preview/"+action,body,data=>"相片狀態 / Photo #"+id+": "+data.preview_status);
 }
 async function reviewSub(id,action){
   if(!confirm(action+" submission #"+id+"?"))return;
-  const r=await adminFetch("/api/submissions/"+id+"/"+action,{method:"POST"});
-  const data=await r.json().catch(()=>({}));
-  alert(r.ok?("OK "+JSON.stringify(data)):("Error "+r.status+" "+(data.error||"")));
-  loadPending();
+  await runReview(id,action,null,()=>action==="approve"?"已發佈 / Published #"+id:"已拒絕 / Rejected #"+id);
 }
 
 // ---- Admin object manager: list/search, edit metadata, replace GLB/preview, delete ----
@@ -2120,9 +2175,8 @@ function isEditPrompt(spec, prompt){
 // ---- Deployed AI endpoint (leave empty for local-template-only prototype) ----
 // When deployed: POST {prompt, spec} -> {spec, model}. Any failure, timeout or
 // invalid spec falls back to the local template generator above.
-// const VIBE_API = "https://hk-3d-objects-api.taigu3103.workers.dev/api/vibe";
-const VIBE_API = "https://hk-3d-objects-api.taigu3103.workers.dev/api/vibe";
-const SUBMIT_API = "https://hk-3d-objects-api.taigu3103.workers.dev/api/submissions";
+const VIBE_API = "/api/v1/vibe";
+const SUBMIT_API = "/api/v1/submissions";
 
 const I18N = {
   "zh-Hant": {
@@ -2573,13 +2627,13 @@ $("composer").addEventListener("submit", e=>{
 });
 
 // ---- GLB export (real GLTFExporter, binary) ----
-async function exportGlbBlob(){
+async function exportGlbBlob(group = modelGroup){
   const exporter = new GLTFExporter();
-  const result = await exporter.parseAsync(modelGroup, { binary:true });
+  const result = await exporter.parseAsync(group, { binary:true });
   return new Blob([result], { type:"model/gltf-binary" });
 }
-function fileSlug(){
-  return (currentSpec?.name||"vibe-asset").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "vibe-asset";
+function fileSlug(name = currentSpec?.name){
+  return (name||"vibe-asset").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "vibe-asset";
 }
 $("downloadBtn").addEventListener("click", async ()=>{
   if(!authToken()){ showGate(); return; }
@@ -2595,29 +2649,35 @@ $("resetBtn").addEventListener("click", ()=>{
   renderSpec(currentSpec); addMsg(t().resetMsg, "bot");
 });
 
-// ---- Submit panel: exact payload for the existing submissions API ----
-// Deployed flow: multipart POST https://hk-3d-objects-api.taigu3103.workers.dev/api/submissions
-// (also /api/v1/submissions) with fields below + model=<GLB file> + preview=<PNG>.
-// Prototype shows the payload and does NOT send it.
 async function openPanel(){
   if(!authToken()){ showGate(); return; }
-  if(!currentSpec) return;
+  if(!currentSpec||!modelGroup) return;
   const d = t();
-  const spec = structuredClone(currentSpec), filename = fileSlug();
-  const glb = await exportGlbBlob();
-  const preview = await new Promise(res=>renderer.domElement.toBlob(res,"image/png"));
+  const spec = structuredClone(currentSpec);
+  const sourceSpec = JSON.stringify(spec);
+  const slug = fileSlug(spec.name);
+  const exportButton = $("submitBtn");
+  exportButton.disabled = true;
+  let glb, preview;
+  try {
+    renderer.render(scene,camera);
+    [glb,preview] = await Promise.all([exportGlbBlob(),new Promise(res=>renderer.domElement.toBlob(res,"image/png"))]);
+  } catch {
+    addMsg(lang==="en"?"Could not export the model. Try again.":"未能匯出模型，請再試。","bot");
+    return;
+  } finally { exportButton.disabled = false; }
   const fields = {
     name: spec.name, title_zh: spec.name_zh,
     category: spec.category, themes: "", description: d.descDefault,
-    tags: "vibe-coded, procedural, parametric", author: (()=>{try{const u=JSON.parse(localStorage.getItem("hk3d-user")||sessionStorage.getItem("hk3d-user")||"{}");return u.name||(u.email||"").split("@")[0]||"";}catch(e){return "";}})(), licence: "CC BY 4.0",
+    tags: "vibe-coded, procedural, parametric", licence: "CC BY 4.0",
   };
   const payloadText = ()=>[
-    "POST https://hk-3d-objects-api.taigu3103.workers.dev/api/submissions",
+    "POST "+location.origin+SUBMIT_API,
     "Content-Type: multipart/form-data", "",
     ...Object.entries(fields).map(([k,v])=>k+": "+v),
-    "source_spec: "+JSON.stringify(spec),
-    "model: "+filename+".glb ("+glb.size+" bytes, max 20MB)",
-    "preview: "+filename+".png ("+(preview?preview.size:0)+" bytes, max 5MB)",
+    "source_spec: "+sourceSpec,
+    "model: "+slug+".glb ("+glb.size+" bytes, max 20MB)",
+    "preview: "+(preview?slug+".png ("+preview.size+" bytes, max 5MB)":"—"),
     "website: (honeypot, empty)",
   ].join(String.fromCharCode(10));
   $("panelBox").innerHTML =
@@ -2629,46 +2689,49 @@ async function openPanel(){
     +"<label>"+esc(d.fThemes)+"</label><input id='pf-themes' maxlength='500' placeholder='street, transport'>"
     +"<label>"+esc(d.fDesc)+"</label><textarea id='pf-desc' rows='2' maxlength='2000'>"+esc(fields.description)+"</textarea>"
     +"<label>"+esc(d.fTags)+"</label><input id='pf-tags' maxlength='500' value='"+esc(fields.tags)+"'>"
-    +"<label>"+esc(d.fAuthor)+" *</label><input id='pf-author' maxlength='200' value='"+esc(fields.author)+"'>"
+    +"<p>"+esc(lang==="en"?"The author is taken from your signed-in account.":"作者以已登入帳戶為準。")+"</p>"
     +"<label>"+esc(d.fLicence)+"</label><select id='pf-lic'>"
     + LICENCES.map(l=>"<option"+(l===fields.licence?" selected":"")+">"+esc(l)+"</option>").join("")+"</select>"
     +"<label>"+esc(d.payloadTitle)+"</label><div id='payload'></div>"
-    +"<div id='submitMsg' style='margin:10px 0'></div><div class='row'><button class='tbtn primary' id='confirmBtn' type='button'>"+esc(d.confirm)+"</button>"
+    +"<div id='submitMsg' role='status' style='margin:10px 0'></div><div class='row'><button class='tbtn primary' id='confirmBtn' type='button'>"+esc(d.confirm)+"</button>"
     +"<button class='tbtn' id='copyBtn' type='button'>"+esc(d.copy)+"</button>"
     +"<button class='tbtn' id='closeBtn' type='button'>"+esc(d.close)+"</button></div>";
   const sync = ()=>{
     fields.name = $("pf-name").value; fields.title_zh = $("pf-title").value;
     fields.category = $("pf-cat").value; fields.themes = $("pf-themes").value;
     fields.description = $("pf-desc").value; fields.tags = $("pf-tags").value;
-    fields.author = $("pf-author").value; fields.licence = $("pf-lic").value;
+    fields.licence = $("pf-lic").value;
     $("payload").textContent = payloadText();
   };
-  ["pf-name","pf-title","pf-cat","pf-themes","pf-desc","pf-tags","pf-author","pf-lic"]
+  ["pf-name","pf-title","pf-cat","pf-themes","pf-desc","pf-tags","pf-lic"]
     .forEach(id=>$(id).addEventListener("input", sync));
   sync();
   $("confirmBtn").addEventListener("click", async ()=>{
     sync();
     const msg=$("submitMsg");
-    if(!authToken()){ showGate(); return; }
-    if(!fields.name.trim()||!fields.title_zh.trim()||!fields.author.trim()){
-      msg.textContent = lang==="en" ? "Name, Chinese name and author are required." : "名稱、中文名同作者必填。"; return; }
+    const token=authToken();
+    if(!token){ showGate(); return; }
+    if(!fields.name.trim()||!fields.title_zh.trim()){
+      msg.textContent = lang==="en" ? "Name and Chinese name are required." : "名稱同中文名必填。"; return; }
+    if(glb.size>20*1024*1024||preview?.size>5*1024*1024){
+      msg.textContent = lang==="en" ? "The model or preview exceeds the upload limit." : "模型或預覽圖超出上載大小限制。"; return; }
     $("confirmBtn").disabled=true;
     msg.textContent = lang==="en" ? "Submitting..." : "提交緊...";
     try{
       const fd=new FormData();
       Object.entries(fields).forEach(([k,v])=>fd.append(k,v));
       fd.append("website","");
-      fd.append("source_spec",JSON.stringify(spec));
-      fd.append("model",glb,filename+".glb");
-      if(preview)fd.append("preview",preview,filename+".png");
-      const r=await fetch(SUBMIT_API,{method:"POST",headers:{Authorization:"Bearer "+authToken()},body:fd});
+      fd.append("source_spec",sourceSpec);
+      fd.append("model",glb,slug+".glb");
+      if(preview)fd.append("preview",preview,slug+".png");
+      const r=await fetch(SUBMIT_API,{method:"POST",headers:{Authorization:"Bearer "+token},body:fd});
       if(r.status===401){ $("confirmBtn").disabled=false; showGate(); return; }
       const data=await r.json().catch(()=>({}));
       if(r.ok&&data.ok){
         msg.textContent = lang==="en" ? "Submitted for review (#"+data.id+"). It will go public after approval."
           : "提交成功（#"+data.id+"），審核批咗先會公開。";
       }else{
-        msg.textContent = (lang==="en"?"Submission failed: ":"提交失敗：")+(data.error||("HTTP "+r.status));
+        msg.textContent = (lang==="en"?"Submission failed: ":"提交失敗：")+(data.message||data.error||("HTTP "+r.status));
         $("confirmBtn").disabled=false;
       }
     }catch(e){ msg.textContent="Error: "+e.message; $("confirmBtn").disabled=false; }
@@ -2721,7 +2784,7 @@ document.querySelectorAll("#langswitch button").forEach(b=>
 wireCodePanel();
 applyLang();
 if(!authToken()) showGate();
-else fetch("https://hk-3d-objects-api.taigu3103.workers.dev/api/members/me",{headers:{Authorization:"Bearer "+authToken()}})
+else fetch("/api/v1/members/me",{headers:{Authorization:"Bearer "+authToken()}})
   .then(r=>r.ok?r.json():null).then(m=>{
     if(m&&m.status!=="approved"){showGate();const g=GATE_TEXT[lang]||GATE_TEXT.en;$("gateText").textContent=g.pending||g.text;}
   }).catch(()=>{});
