@@ -41,16 +41,30 @@ const pageMeta = (total, { limit, offset }) => ({
 const pageError = () => json({ error: "invalid pagination", message: "limit must be an integer 1-200 and offset an integer >= 0" }, 400);
 
 const FIELDS = ["name", "title_zh", "category", "themes", "description", "tags",
-  "author", "licence", "model_url", "thumbnail_url"];
+  "author", "licence", "model_url", "thumbnail_url", "source_spec"];
 const REQUIRED = ["name", "model_url"];
+
+function sourceSpecJSON(value) {
+  const maxSize=64*1024;
+  if(typeof value==="string"){
+    if(value.length>maxSize)return "";
+    try{value=JSON.parse(value);}catch(e){return "";}
+  }
+  if(!value||typeof value!=="object"||Array.isArray(value))return "";
+  const json=JSON.stringify(value);
+  return new TextEncoder().encode(json).length<=maxSize?json:"";
+}
+const BAD_SOURCE_SPEC = "source_spec must be a JSON object (max 64 KiB)";
 
 function clean(body) {
   const out = {};
   for (const f of FIELDS) {
+    if(f==="source_spec")continue;
     if (body[f] !== undefined) out[f] = String(body[f]).trim().slice(0, 2000);
   if (out.themes !== undefined)
     out.themes = out.themes.split(",").map(x=>x.trim().toLowerCase()).filter(x=>/^[a-z0-9-]{1,40}$/.test(x)).slice(0,8).join(",");
   }
+  if(body.source_spec!==undefined)out.source_spec=body.source_spec===null?null:sourceSpecJSON(body.source_spec);
   return out;
 }
 function validate(obj, partial = false) {
@@ -60,6 +74,7 @@ function validate(obj, partial = false) {
   }
   if (obj.model_url && !/^https:\/\//.test(obj.model_url))
     return "model_url must be an https URL";
+  if (obj.source_spec==="") return BAD_SOURCE_SPEC;
   return null;
 }
 // Admin auth: Authgear OIDC JWT (RS256 via JWKS, email allowlist) OR legacy ADMIN_TOKEN fallback.
@@ -534,7 +549,8 @@ const OPENAPI = {
         properties: { name: { type: "string" }, title_zh: { type: "string" }, category: { type: "string" },
           themes: { type: "string", description: "Comma-separated slugs" }, description: { type: "string" },
           tags: { type: "string" }, author: { type: "string" }, licence: { type: "string" },
-          model: { type: "string", format: "binary" }, preview: { type: "string", format: "binary" } } } } } },
+          model: { type: "string", format: "binary" }, preview: { type: "string", format: "binary" },
+          source_spec: { type: "string", description: "Optional parametric JSON object as text (max 64 KiB); public after approval." } } } } } },
       responses: { "201": { description: "Accepted, pending review" }, "400": errResp("Validation failed"),
         "413": errResp("File too large"), "429": errResp("Rate limit: max 5 submissions per hour") } } },
     "/api/v1/members/me": { get: { tags: ["Members"], summary: "Beta waitlist status of logged-in account", operationId: "memberMe",
@@ -716,6 +732,7 @@ const OPENAPI = {
         description: { type: "string" }, tags: { type: "string" }, author: { type: "string" },
         licence: { type: "string" }, model_url: { type: "string", format: "uri", nullable: true },
         thumbnail_url: { type: "string", format: "uri", nullable: true },
+        source_spec: { type: "string", nullable: true, description: "Parametric source JSON as text, where supplied." },
         created_at: { type: "string" }, updated_at: { type: "string" } } },
       Pagination: { type: "object", properties: {
         limit: { type: "integer" }, offset: { type: "integer" }, total: { type: "integer" },
@@ -1593,6 +1610,8 @@ export default class extends WorkerEntrypoint {
       }
       if (!CATEGORIES.includes(sub.category)) return json({ error: "invalid category" }, 400);
       if (!LICENCES.includes(sub.licence)) return json({ error: "invalid licence" }, 400);
+      const rawSpec=form.get("source_spec"),sourceSpec=rawSpec===null?null:(typeof rawSpec==="string"?sourceSpecJSON(rawSpec):"");
+      if(sourceSpec==="")return json({error:BAD_SOURCE_SPEC},400);
       sub.themes = sub.themes.split(",").map(s=>s.trim()).filter(s=>/^[a-z0-9-]{1,40}$/.test(s)).slice(0,5).join(",");
       const model = form.get("model"), preview = form.get("preview");
       if (!model || typeof model.arrayBuffer !== "function") return json({ error: "GLB file required" }, 400);
@@ -1613,9 +1632,9 @@ export default class extends WorkerEntrypoint {
       await env.BUCKET.put(modelKey, modelBuf, { httpMetadata: { contentType: "model/gltf-binary" } });
       if (previewBuf) await env.BUCKET.put(previewKey, previewBuf, { httpMetadata: { contentType: pext==="jpg"?"image/jpeg":"image/"+pext } });
       const res = await env.DB.prepare(
-        `INSERT INTO submissions (name,title_zh,category,themes,description,tags,author,licence,model_key,preview_key,ip_hash)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)`
-      ).bind(sub.name,sub.title_zh,sub.category,sub.themes,sub.description,sub.tags,sub.author,sub.licence,modelKey,previewKey,ipHash).run();
+        `INSERT INTO submissions (name,title_zh,category,themes,description,tags,author,licence,model_key,preview_key,ip_hash,source_spec)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`
+      ).bind(sub.name,sub.title_zh,sub.category,sub.themes,sub.description,sub.tags,sub.author,sub.licence,modelKey,previewKey,ipHash,sourceSpec).run();
       const ai = await classifySubmission(env, sub);
       await env.DB.prepare("UPDATE submissions SET ai_classification=? WHERE id=?")
         .bind(JSON.stringify(ai), res.meta.last_row_id).run().catch(()=>{});
@@ -1673,8 +1692,8 @@ export default class extends WorkerEntrypoint {
           if (pobj) { await env.BUCKET.put(pkey, await pobj.arrayBuffer(), { httpMetadata: pobj.httpMetadata }); thumb = `${PUBLIC_R2}/${pkey}`; }
         }
         const [res] = await env.DB.batch([env.DB.prepare(
-          `INSERT INTO objects (name,title_zh,category,themes,description,tags,author,licence,model_url,thumbnail_url)
-           SELECT name,title_zh,category,themes,description,tags,author,licence,?,? FROM submissions WHERE id=? AND status='pending'`
+          `INSERT INTO objects (name,title_zh,category,themes,description,tags,author,licence,model_url,thumbnail_url,source_spec)
+           SELECT name,title_zh,category,themes,description,tags,author,licence,?,?,source_spec FROM submissions WHERE id=? AND status='pending'`
         ).bind(`${PUBLIC_R2}/${modelKey}`,thumb,sid),
           env.DB.prepare("UPDATE submissions SET status='approved',object_id=last_insert_rowid(),reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
             .bind(sid)]);
@@ -1795,6 +1814,7 @@ export default class extends WorkerEntrypoint {
         const key = `models/object-${fid}-${stamp}.glb`;
         await env.BUCKET.put(key, buf, { httpMetadata: { contentType: "model/gltf-binary" } });
         updates.model_url = `${PUBLIC_R2}/${key}`;
+        updates.source_spec = null;
       }
       if (hasPreview) {
         if (preview.size > MAX_IMG) return json({ error: "preview too large (max 5MB)" }, 413);
@@ -1881,10 +1901,16 @@ export default class extends WorkerEntrypoint {
       if (err) return json({ error: err }, 400);
       const cols = FIELDS.filter((f) => f in obj);
       if (!cols.length) return json({ error: "nothing to update" }, 400);
+      const sets = cols.map((c) => `${c} = ?`);
+      const values = cols.map((c) => obj[c]);
+      if ("model_url" in obj && !("source_spec" in obj)) {
+        sets.push("source_spec = CASE WHEN model_url IS NOT ? THEN NULL ELSE source_spec END");
+        values.push(obj.model_url);
+      }
       const res = await env.DB.prepare(
-        `UPDATE objects SET ${cols.map((c) => `${c} = ?`).join(",")},
+        `UPDATE objects SET ${sets.join(",")},
          updated_at = CURRENT_TIMESTAMP WHERE id = ?`
-      ).bind(...cols.map((c) => obj[c]), id).run();
+      ).bind(...values, id).run();
       if (!res.meta.changes) return json({ error: "not found" }, 404);
       const fresh = await env.DB.prepare("SELECT * FROM objects WHERE id=?").bind(id).first();
       return json({ ok: true, object: fresh });

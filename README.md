@@ -32,6 +32,11 @@ Reads need no key. Posting comments and downloading models need a logged-in
 account (Authgear JWT as `Authorization: Bearer <token>`). Uploads go through
 `POST /api/v1/submissions` and are published only after human review.
 Each asset carries its own licence field — check it before commercial use.
+In the gallery, **Show code** copies an embed snippet or the public preview GLB
+URL. It also offers the parametric JSON when the model has source data.
+Submissions can include an optional `source_spec` JSON object as a multipart
+text field, which becomes public when approved. The `/vibe` studio includes
+it automatically.
 
 ## MCP
 
@@ -58,6 +63,11 @@ wrangler d1 execute hk-3d-objects --remote --file api/schema.sql --config api/wr
 wrangler deploy --config api/wrangler.jsonc
 wrangler deploy --config web/wrangler.jsonc
 ```
+
+On an existing database initialized before the **Show code** feature, run
+`wrangler d1 execute hk-3d-objects --remote --file api/add-source-spec.sql --config api/wrangler.jsonc`
+once before deploying the API worker. Fresh databases already have these
+columns from `api/schema.sql`.
 
 Set `ADMIN_TOKEN` as a Wrangler secret on the API worker for token-based
 administration. To enable account features, configure `AUTHGEAR_ISSUER`,
