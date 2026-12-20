@@ -81,7 +81,21 @@ Imported model and thumbnail URLs stay on the source asset host and retain
 their attribution and licence metadata. Set `LINKED_ASSET_ORIGIN` on both
 workers for gated downloads from that host.
 
+Submissions accept self-contained GLB v2 models (20 MiB) and optional
+JPG/PNG/WebP previews (5 MiB). Public uploads remain enabled and share a
+five-attempt rolling hourly IP quota across REST and remote MCP; signed-in
+creator uploads are additionally limited by account. Remote MCP accepts
+GLB URLs only from the site, linked asset origin, or comma-separated HTTPS
+origins configured in the API Worker's `SUBMISSION_ASSET_ORIGINS`; use base64
+for other sources. Authgear-based reviewers need a verified allowlisted email.
+
 ## End-to-end tests
+
+Run the offline submission and review suite with Node.js 24:
+
+```sh
+node --test tests/submissions.test.mjs
+```
 
 ```sh
 node --test tests/e2e.mjs

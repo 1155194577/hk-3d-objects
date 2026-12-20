@@ -46,7 +46,7 @@ Cursor（`.cursor/mcp.json`）：
 }
 ```
 
-遠端版 `upload_submission` 接受 `glb_base64` 或 `glb_url`（公開 https 連結）。
+遠端版 `upload_submission` 接受 `glb_base64` 或 `glb_url`（只限已設定嘅 HTTPS 資產來源）。其他網址請先下載再用 base64 上載。
 
 ## 方法二：本地 stdio（Node ≥ 18，零依賴）
 
@@ -83,6 +83,7 @@ Cursor（`.cursor/mcp.json`）：
 本地版額外支援 `glb_path` / `preview_path`，直接讀本機檔案上載。
 
 可選環境變數 `HK3D_API_BASE` 改 API 位址（預設正式站）。
+如需由其他受信任 HTTPS 資產來源讀取 GLB，用 `HK3D_SUBMISSION_ASSET_ORIGINS` 設定逗號分隔嘅 origin；本地版唔跟隨網址重新導向。
 
 ## 試吓
 

@@ -239,8 +239,8 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   const pending = await data(api + "/submissions", 201, { method: "POST", body: form });
   ids.submissions.add(pending.id);
   const queue = api + "/submissions/" + pending.id;
-  const modelPath = "/media/models/submission-" + pending.id + ".glb";
-  await request(modelPath, 404);
+  const unpublishedPath = "/media/models/submission-" + pending.id + ".glb";
+  await request(unpublishedPath, 404);
   assert.ok((await data(api + "/submissions", 200, { token: admin })).submissions.some(x => x.id === pending.id));
   for (const [kind, payload] of [["model", model], ["preview", png]]) {
     const r = await request(queue + "/file/" + kind, 200, { token: admin });
@@ -259,14 +259,16 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   const [approved] = approvedObjects;
   const approvedQueue = await data(api + "/submissions?status=approved", 200, { token: admin });
   assert.equal(approvedQueue.submissions.find(x => x.id === pending.id).object_id, approved.object_id);
+  const modelPath = new URL(approved.model_url).pathname;
   assert.equal(approved.model_url, canonical + modelPath);
+  assert.match(modelPath, new RegExp("^/media/models/submission-" + pending.id + "-[a-f0-9-]+\\.glb$"));
   await request(queue + "/approve", 409, post({}, admin));
   const head = await request(modelPath, 200, { method: "HEAD" });
   assert.equal(Number(head.headers.get("content-length")), model.length);
   assert.equal(head.headers.get("content-type"), "model/gltf-binary");
   assert.equal(await head.text(), "");
   assert.deepEqual(Buffer.from(await (await request(modelPath, 200)).arrayBuffer()), model);
-  assert.deepEqual(Buffer.from(await (await request("/media/previews/submission-" + pending.id + ".png", 200)).arrayBuffer()), png);
+  assert.deepEqual(Buffer.from(await (await request(new URL(approved.thumbnail_url).pathname, 200)).arrayBuffer()), png);
   const download = api + "/objects/" + approved.object_id + "/download";
   await request(download, 401);
   const glb = await request(download + "?format=glb", 200, { token: admin });
