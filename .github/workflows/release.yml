@@ -77,7 +77,7 @@ jobs:
           if npm view "@1155194577/hk-3d-objects-mcp@${VERSION}" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
             echo "@1155194577/hk-3d-objects-mcp@${VERSION} is already published to GitHub Packages; skipping publish."
           else
-            PUBLISH_ARGS=(--provenance=false)
+            PUBLISH_ARGS=(--access public --provenance=false)
             if [[ "$VERSION" == *-* ]]; then
               PUBLISH_ARGS+=(--tag next)
             fi
