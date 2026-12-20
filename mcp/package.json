@@ -1,0 +1,10 @@
+{
+  "name": "hk-3d-objects-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for the Hong Kong 3D asset database: search assets and upload GLB models for review",
+  "type": "module",
+  "bin": { "hk-3d-objects-mcp": "./index.mjs" },
+  "scripts": { "start": "node index.mjs" },
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
