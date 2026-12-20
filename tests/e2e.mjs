@@ -206,14 +206,14 @@ test("browser model code panel, clipboard and locales", { skip: !playwright && "
     assert.equal(await dialog.getByRole("tab").count(), 4);
     assert.equal(await dialog.getByRole("tab", { name: "HTML <model-viewer>" }).getAttribute("aria-selected"), "true");
     for (const [tab, expects] of [
-      ["HTML <model-viewer>", "<model-viewer"],
-      ["Three.js GLTFLoader", "GLTFLoader"],
-      ["React Three Fiber", "useGLTF"],
-      ["Direct GLB URL", modelUrl],
+      ["HTML <model-viewer>", ["<model-viewer", "autoplay></model-viewer>"]],
+      ["Three.js GLTFLoader", ["GLTFLoader", "new THREE.AnimationMixer(model)", "clipAction(animations[0]).play()", "mixer.update(clock.getDelta())"]],
+      ["React Three Fiber", ["useGLTF", "useAnimations(animations, scene)", "actions[names[0]]", "action.reset().play()"]],
+      ["Direct GLB URL", [modelUrl]],
     ]) {
       await dialog.getByRole("tab", { name: tab, exact: true }).click();
       const snippet = await code.textContent();
-      assert.ok(snippet.includes(expects));
+      for (const expected of expects) assert.ok(snippet.includes(expected), `${tab} is missing ${expected}`);
       assert.ok(snippet.includes(tab.startsWith("HTML") ? modelUrl.replaceAll("&", "&amp;") : modelUrl));
       assert.equal(await dialog.getByRole("status").textContent(), "");
       await copy.click();
