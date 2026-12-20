@@ -63,6 +63,8 @@ test("site pages, locale, sitemap, robots and redirects", async () => {
   }
   const robots = await (await request("/robots.txt", 200)).text();
   assert.ok(robots.includes(canonical + "/sitemap.xml"));
+  assert.match(robots, /^Disallow: \/vibe$/m);
+  assert.match((await request("/vibe", 200)).headers.get("x-robots-tag"), /noindex/);
   const sitemap = await (await request("/sitemap.xml", 200)).text();
   assert.ok(sitemap.includes(`<loc>${canonical}/</loc>`));
   assert.equal((await request("/mtr-sim", 302)).headers.get("location"), origin + "/metro-sim?v=metro2");
@@ -70,6 +72,61 @@ test("site pages, locale, sitemap, robots and redirects", async () => {
   assert.equal(new URL(go.headers.get("location")).searchParams.get("utm_source"), "direct");
   await request("/go/invalid", 404);
   await request("/not-a-page", 404);
+});
+
+test("live catalog SEO covers every object and category in all three languages", async () => {
+  const { objects } = await data("/api/objects", 200);
+  assert.ok(objects.length >= 201, "production catalog is populated");
+  const sitemap = await request("/sitemap.xml", 200);
+  assert.match(sitemap.headers.get("cache-control"), /public.*s-maxage/);
+  const xml = await sitemap.text();
+  const locations = new Set([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc));
+  const categories = [...new Set(objects.map(object => object.category).filter(Boolean))];
+  for (const path of ["/", ...objects.map(object => "/objects/" + object.id), ...categories.map(category => "/category/" + encodeURIComponent(category))]) {
+    for (const suffix of ["", "?lang=zh-Hant", "?lang=zh-Hans"]) {
+      assert.ok(locations.has(canonical + path + suffix), "missing sitemap entry: " + path + suffix);
+    }
+  }
+  assert.doesNotMatch(xml, /workers\.dev|\?object=/);
+
+  const object = objects.find(object => object.thumbnail_url && object.category);
+  const path = "/objects/" + object.id;
+  for (const [lang, suffix] of [["en", ""], ["zh-Hant", "?lang=zh-Hant"], ["zh-Hans", "?lang=zh-Hans"]]) {
+    const page = await request(path + suffix, 200);
+    assert.match(page.headers.get("cache-control"), /public.*s-maxage/);
+    const html = await page.text();
+    assert.ok(html.includes('<html lang="' + lang + '">'));
+    assert.ok(html.includes('<link rel="canonical" href="' + canonical + path + suffix + '">'));
+    assert.ok(html.includes('<meta property="og:url" content="' + canonical + path + suffix + '">'));
+    assert.match(html, /<h1>[^<]+<\/h1>/);
+    assert.match(html, /"@type":"3DModel"/);
+    assert.match(html, /"@type":"BreadcrumbList"/);
+    for (const [alternateLang, alternate] of [["en", ""], ["zh-Hant", "?lang=zh-Hant"], ["zh-Hans", "?lang=zh-Hans"], ["x-default", ""]]) {
+      assert.ok(html.includes('hreflang="' + alternateLang + '" href="' + canonical + path + alternate + '"'));
+    }
+    const image = html.match(/<meta property="og:image" content="([^"]+)">/)[1];
+    assert.equal(new URL(image).origin, canonical);
+    assert.equal(new URL(image).pathname, new URL(object.thumbnail_url).pathname);
+    assert.ok(html.includes('<meta name="twitter:image" content="' + image + '">'));
+    if (!suffix) {
+      const preview = new URL(image.replaceAll("&amp;", "&"));
+      const asset = await request(preview.pathname + preview.search, 200, { method: "HEAD", redirect: "follow" });
+      assert.match(asset.headers.get("content-type"), /^image\//);
+      if (asset.redirected) {
+        assert.equal(asset.url, object.thumbnail_url);
+        const redirect = await request(preview.pathname + preview.search, 302, { method: "HEAD" });
+        assert.match(redirect.headers.get("cache-control"), /public.*max-age/);
+      } else assert.match(asset.headers.get("cache-control"), /public.*max-age/);
+    }
+  }
+  const legacy = await (await request("/?object=" + object.id + "&lang=zh-Hant", 200)).text();
+  assert.ok(legacy.includes('<link rel="canonical" href="' + canonical + path + '?lang=zh-Hant">'));
+  const category = await (await request("/category/" + encodeURIComponent(object.category), 200)).text();
+  assert.match(category, /"@type":"ItemList"/);
+  assert.ok(category.includes('<a href="' + path + '">'));
+  assert.match(await (await request("/", 200)).text(), /"@type":"Dataset"/);
+  await request("/objects/" + missing, 404);
+  await request("/category/does-not-exist", 404);
 });
 
 test("creator resolves a zero coin count to zero parts", async () => {
@@ -355,7 +412,8 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
       submitted=true;
       const form=new Response(route.request().postDataBuffer(),{headers:{"Content-Type":route.request().headers()["content-type"]}});
       const data=await form.formData();
-      assert.equal(data.get("author"),"Studio E2E");
+      assert.equal(data.get("author"),null);
+      assert.equal(data.get("website"),"");
       assert.equal(Buffer.from(await data.get("model").arrayBuffer()).subarray(0,4).toString(),"glTF");
       assert.equal(data.get("preview").type,"image/png");
       assert.deepEqual(JSON.parse(data.get("source_spec")),captured[1].spec);
@@ -565,11 +623,12 @@ test("browser model code panel, clipboard and locales", { skip: !playwright && "
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] });
     const dialog = page.getByRole("dialog", { name: "Show code" });
-    const card = page.locator("#grid .card").filter({ has: page.locator('a[href="/?object=' + model.id + '"]') });
+    const card = page.locator('#grid .card[data-object-id="' + model.id + '"]');
     const code = dialog.locator("pre code");
     const copy = dialog.getByRole("button", { name: "Copy", exact: true });
     const copied = dialog.getByRole("status").filter({ hasText: "Copied!" });
     await page.goto(origin + "/?lang=en", { waitUntil: "domcontentloaded" });
+    assert.equal(await card.locator("h3 a").getAttribute("href"), "/objects/" + model.id);
     await card.getByRole("button", { name: "Show code" }).click();
     await dialog.waitFor();
     assert.equal(new URL(page.url()).searchParams.has("object"), false);
@@ -609,6 +668,7 @@ test("browser model code panel, clipboard and locales", { skip: !playwright && "
     ]) {
       await page.locator('#langswitch [data-lang="' + locale + '"]').click();
       await card.getByRole("button", { name: label, exact: true }).click();
+      assert.equal(await card.locator("h3 a").getAttribute("href"), "/objects/" + model.id + "?lang=" + locale);
       const localized = page.getByRole("dialog", { name: label });
       await localized.getByRole("button", { name: copyLabel, exact: true }).waitFor();
       await page.keyboard.press("Escape");
@@ -629,7 +689,8 @@ test("browser model code panel, clipboard and locales", { skip: !playwright && "
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await code.textContent());
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(new URL(page.url()).searchParams.get("object"), String(model.id));
+    assert.equal(new URL(page.url()).pathname, "/objects/" + model.id);
+    assert.equal(new URL(page.url()).hash, "#preview");
   } finally {
     await browser.close();
   }
@@ -699,8 +760,8 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   const pending = await data(api + "/submissions", 201, { method: "POST", body: form });
   ids.submissions.add(pending.id);
   const queue = api + "/submissions/" + pending.id;
-  const modelPath = "/media/models/submission-" + pending.id + ".glb";
-  await request(modelPath, 404);
+  const unpublishedPath = "/media/models/submission-" + pending.id + ".glb";
+  await request(unpublishedPath, 404);
   assert.ok((await data(api + "/submissions", 200, { token: admin })).submissions.some(x => x.id === pending.id));
   for (const [kind, payload] of [["model", model], ["preview", png]]) {
     const r = await request(queue + "/file/" + kind, 200, { token: admin });
@@ -719,7 +780,9 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   const [approved] = approvedObjects;
   const approvedQueue = await data(api + "/submissions?status=approved", 200, { token: admin });
   assert.equal(approvedQueue.submissions.find(x => x.id === pending.id).object_id, approved.object_id);
+  const modelPath = new URL(approved.model_url).pathname;
   assert.equal(approved.model_url, canonical + modelPath);
+  assert.match(modelPath, new RegExp("^/media/models/submission-" + pending.id + "-[a-f0-9-]+\\.glb$"));
   assert.deepEqual(JSON.parse((await data(api + "/objects/" + approved.object_id, 200)).source_spec), sourceSpec);
   await request(queue + "/approve", 409, post({}, admin));
   const head = await request(modelPath, 200, { method: "HEAD" });
@@ -727,7 +790,7 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   assert.equal(head.headers.get("content-type"), "model/gltf-binary");
   assert.equal(await head.text(), "");
   assert.deepEqual(Buffer.from(await (await request(modelPath, 200)).arrayBuffer()), model);
-  assert.deepEqual(Buffer.from(await (await request("/media/previews/submission-" + pending.id + ".png", 200)).arrayBuffer()), png);
+  assert.deepEqual(Buffer.from(await (await request(new URL(approved.thumbnail_url).pathname, 200)).arrayBuffer()), png);
   const download = api + "/objects/" + approved.object_id + "/download";
   await request(download, 401);
   const glb = await request(download + "?format=glb", 200, { token: admin });

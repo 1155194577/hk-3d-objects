@@ -1,13 +1,11 @@
+import { SITE, PREVIEW_ORIGIN, PREVIEW_PATH, escHtml, scriptValue, locale, htmlAlternates, localizedPath, objectPath, catalogCategories, galleryPage, sitemap } from "./seo.js";
+
 const LEGACY_NAMES = ["","Red Taxi","Double-Decker Bus","Tram (Ding Ding)","MTR Train","Star Ferry","Junk Boat","Bamboo Scaffolding","Neon Sign","Cha Chaan Teng Booth","Egg Tart","Pineapple Bun","Milk Tea","Dim Sum Steamer","Mahjong Tile","Red-White-Blue Bag","Public Housing Block","Tong Lau","Temple","Lion Dance Head","Mid-Autumn Lantern","Slurpee Cup","Onigiri","Sandwich","Cup Noodles","Bottled Tea","Canned Coffee","Sausage Bun","Fish Balls Cup","Siu Mai","Magazine Rack","ATM","Octopus Card Reader","Black & White Milk Tea Cup (real scan)","HK Fire Services Rescue Truck F2541"];
 const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hong Kong 3D Asset Database</title>
-<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
 <meta name="description" id="metaDesc" content="A 3D asset database of common Hong Kong objects: cha chaan teng, convenience stores, transport, street and culture.">
 <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
-<link rel="preconnect" href="https://ajax.googleapis.com" crossorigin>
-<link rel="preconnect" href="https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev" crossorigin>
-<link rel="preconnect" href="https://hk-3d-objects-api.taigu3103.workers.dev" crossorigin>
 <meta name="theme-color" content="#2563eb">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 58,19 32,34 6,19' fill='%2338bdf8'/%3E%3Cpolygon points='6,19 32,34 32,60 6,45' fill='%232563eb'/%3E%3Cpolygon points='58,19 32,34 32,60 58,45' fill='%23dc2626'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 58,19 32,34 6,19' fill='%2338bdf8'/%3E%3Cpolygon points='6,19 32,34 32,60 6,45' fill='%232563eb'/%3E%3Cpolygon points='58,19 32,34 32,60 58,45' fill='%23dc2626'/%3E%3C/svg%3E">
@@ -23,12 +21,11 @@ nav{max-width:1200px;margin:auto;padding:12px 24px;display:flex;justify-content:
 .navright{display:flex;align-items:center;gap:16px}.loginbtn{background:#0f172a;color:#fff;border:0;border-radius:99px;padding:8px 16px;cursor:pointer;font-weight:700;font-size:14px}.useremail{font-size:13px;color:#334155;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.adminlink{font-size:14px;font-weight:700;color:#2563eb;text-decoration:none}
 .navlink{color:#475569;font-size:14px}
 .langswitch{display:flex;border:1px solid #e2e8f0;border-radius:99px;overflow:hidden;background:#fff}
-.langswitch button{border:0;background:none;padding:7px 13px;font-size:13px;color:#475569;cursor:pointer}
-.langswitch button.active{background:#2563eb;color:#fff;font-weight:700}
+.langswitch a{padding:7px 13px;font-size:13px;color:#475569;text-decoration:none}
+.langswitch a.active{background:#2563eb;color:#fff;font-weight:700}
 .hero{max-width:900px;margin:auto;padding:48px 24px 10px;text-align:center}
 .badge{display:inline-block;border:1px solid #dbeafe;background:#eff6ff;color:#2563eb;border-radius:99px;padding:6px 14px;font-size:13px;font-weight:600}
 h1{margin:26px 0 0;font-size:clamp(44px,8vw,76px);line-height:1.04;letter-spacing:-.03em;font-weight:850}
-h1 .blue{color:#2563eb;display:block}
 .sub{color:#64748b;font-size:18px;line-height:1.6;margin:22px auto 0;max-width:620px}
 .searchbar{margin:34px auto 0;max-width:820px;background:#fff;border:1px solid #e2e8f0;border-radius:99px;box-shadow:0 12px 34px rgba(15,23,42,.08);display:flex;align-items:center;padding:6px;gap:4px}
 .searchbar input{flex:1;min-width:0;border:0;outline:0;padding:13px 16px;font-size:16px;background:transparent;color:#0b1220}
@@ -96,17 +93,17 @@ body.admin-page .adminwrap{max-width:1100px}
 .objtable img{width:36px;height:36px;object-fit:cover;border-radius:6px;background:#f1f5f9;display:block}
 .objtable .editbtn{padding:5px 12px;font-size:13px}
 @media(max-width:760px){.objtable .hide-sm{display:none}}
+.category-nav,.breadcrumbs{justify-content:center;flex-wrap:wrap}.breadcrumbs ol{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}.breadcrumbs li+li::before{content:"/";margin-right:8px;color:#64748b}.category-nav a,.breadcrumbs a{color:#1d4ed8}.card h3 a{color:inherit;text-decoration:none}.asset-detail{max-width:760px;margin:20px auto;padding:0 24px;line-height:1.6}.asset-detail img{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:contain;border-radius:12px;background:#eef2ff}.asset-detail dt{font-weight:700}.asset-detail dd{margin:0 0 6px}
+@media(max-width:640px){.langswitch a{padding:6px 9px;font-size:12px}}
 </style></head><body>
 <header class="site-header"><nav><div class="logo" id="logo"></div><div class="navright"><div class="navlink" id="navlink"></div>
 <button class="search-shortcut" id="searchShortcut" type="button"></button>
 <button class="sharebtn" id="shareOpen" type="button"></button>
 <button class="submitbtn" id="submitOpen" type="button"></button>
-<div class="langswitch" id="langswitch">
-<button data-lang="en">EN</button><button data-lang="zh-Hant">繁體</button><button data-lang="zh-Hans">簡體</button>
-</div><span id="authArea"></span></div></nav></header>
-<section class="hero">
+<div class="langswitch" id="langswitch"><!--LANGUAGE_LINKS--></div><span id="authArea"></span></div></nav></header>
+<!--BREADCRUMBS--><main><section class="hero">
 <div class="badge" id="badge"></div>
-<h1><span id="h1a"></span><span class="blue" id="h1b"></span></h1>
+<h1><!--HEADING--></h1>
 <p class="sub" id="sub"></p>
 <div class="searchbar">
 <input id="q">
@@ -122,8 +119,8 @@ body.admin-page .adminwrap{max-width:1100px}
 <div class="stat"><b id="sTheme">–</b><span id="sThemeLabel"></span></div>
 <div class="stat"><b id="sGlb">–</b><span id="sGlbLabel"></span></div>
 </section>
-<h2 id="galleryHeading" style="position:absolute;left:-9999px">Hong Kong 3D assets</h2><div class="count" id="count" aria-live="polite"></div>
-<main class="grid" id="grid"></main>
+<!--ASSET_DETAIL--><!--CATEGORIES--><h2 id="galleryHeading" style="position:absolute;left:-9999px">Hong Kong 3D assets</h2><div class="count" id="count" aria-live="polite"></div>
+<section class="grid" id="grid" aria-labelledby="galleryHeading"><!--CARDS--></section></main>
 <section class="adminwrap" id="adminSection" style="display:none"></section>
 <footer id="footer"></footer>
 <div class="modal" id="submitModal"><div class="box"><div id="submitBox"></div></div></div>
@@ -133,6 +130,9 @@ body.admin-page .adminwrap{max-width:1100px}
 <dialog id="codeDialog" aria-labelledby="codeTitle"></dialog>
 <script>
 const API="https://hk-3d-objects-api.taigu3103.workers.dev";
+const page=/*PAGE_DATA*/null;
+const localizedPath=${localizedPath.toString()};
+const objectPath=${objectPath.toString()};
 const ICON={transport:"🚕",food:"🧋",street:"🏮",culture:"🀄",buildings:"🏢",convenience:"🏪"};
 const I18N={
 "en":{
@@ -300,14 +300,8 @@ const I18N={
  34:"按 6 张照片程序生成的风格化三维重组：客货车车头、红黄涂装、救援字样、卷闸、车尾梯、斜纹与车牌 F2541。并非摄影测量，亦非扫描精确版。"}
 }};
 const TITLE_HANS={34:"消防处救援车 F2541",33:"黑白奶茶杯（真扫描）",32:"八达通读卡器",31:"自动柜员机",30:"杂志架",29:"烧卖",28:"鱼蛋",27:"肠仔包",26:"罐装咖啡",25:"瓶装茶",24:"杯面",23:"三文治",22:"饭团",21:"思乐冰",20:"中秋灯笼",19:"舞狮头",18:"天后庙",17:"唐楼",16:"公共屋邨",15:"红白蓝袋",14:"麻雀牌",13:"蒸笼",12:"港式奶茶",11:"菠萝包",10:"蛋挞",9:"茶餐厅卡位",8:"霓虹招牌",7:"竹棚",6:"帆船",5:"天星小轮",4:"港铁列车",3:"电车",2:"双层巴士",1:"红色的士"};
-function detectLang(){
-  const urlLang=new URLSearchParams(location.search).get("lang");if(urlLang&&I18N[urlLang])return urlLang;
-  try{const saved=localStorage.getItem("hk3d-lang");if(saved&&I18N[saved])return saved;}catch(e){}
-  const nav=(navigator.language||"en").toLowerCase();
-  if(nav.startsWith("zh"))return /hans|cn|sg|my/.test(nav)?"zh-Hans":"zh-Hant";
-  return "en";
-}
-let lang=detectLang();
+const lang=document.documentElement.lang;
+const pageUrl=page.object?new URL(localizedPath(objectPath(page.object),lang),location.origin):location.href;
 let all=[],cats=[],themesList=[],loaded=false;
 let nlResults=null,nlInterpreted=null,nlQuery="",nlSeq=0;
 const t=()=>I18N[lang];
@@ -315,7 +309,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=(s,vals)=>s.replace(/\\{(\\w+)\\}/g,(m,k)=>vals[k]??m);
 const legacyNames=${JSON.stringify(LEGACY_NAMES)};
 const legacyTitle=x=>legacyNames[x.id]===x.name?TITLE_HANS[x.id]:"";
-const objName=x=>lang==="en"?x.name:(lang==="zh-Hans"?(legacyTitle(x)||x.title_zh||x.name):(x.title_zh||x.name));
+const objName=x=>page.object===x.id?page.name:lang==="en"?x.name:(lang==="zh-Hans"?(legacyTitle(x)||x.title_zh||x.name):(x.title_zh||x.name));
 const objDesc=x=>(legacyNames[x.id]===x.name?t().descriptions[x.id]:"")||x.description||"";
 const catLabel=c=>t().categories[c]||c;
 const themeLabel=th=>t().themes[th]||th;
@@ -335,15 +329,20 @@ function canDownload(x){
       ||(u.origin==="__HK3D_LINKED_ASSET_ORIGIN__"&&u.pathname.startsWith("/models/")&&!u.pathname.slice(8).includes("/")));
   }catch(e){return false;}
 }
+function changeLanguage(next){
+  if(next===lang)return;
+  try{localStorage.setItem("hk3d-lang",next);}catch(e){}
+  const id=modal.dataset.openId;
+  const u=new URL(id?objectPath(id):page.path,location.origin);
+  if(next!=="en")u.searchParams.set("lang",next);
+  if(id)u.hash="preview";
+  location.assign(u);
+}
 function applyLang(){
   const d=t();
-  document.documentElement.lang=lang;
-  document.title=d.title;
-  metaDesc.setAttribute("content",d.metaDesc);
   logo.innerHTML=LOGO_SVG+"<span style='color:inherit'>"+esc(d.logoA)+"<span>"+esc(d.logoB)+"</span></span>";
   shareOpen.innerHTML=SHARE_ICON+"<span class='sharelabel'>"+esc(d.share)+"</span>";shareOpen.setAttribute("aria-label",d.share);shareOpen.title=d.share;
   navlink.textContent=d.nav;
-  h1a.textContent=d.h1a;h1b.textContent=d.h1b;sub.textContent=d.sub;
   q.placeholder=d.placeholder;
   searchBtn.textContent=d.search;
   searchShortcut.textContent=d.search;
@@ -355,7 +354,7 @@ function applyLang(){
   +'<nav class="footlinks"><a href="/vibe?lang='+lang+'">'+esc(lang==="en"?"3D creation studio":lang==="zh-Hant"?"3D 創作工作室":"3D 创作工作室")+'</a><a href="/temple">'+esc(lang==="en"?"Tin Hau Fortune":lang==="zh-Hant"?"天后廟求籤":"天后庙求签")+'</a><a href="/metro-sim?play=1&v=metro4">'+esc(lang==="en"?"Metro Simulator":lang==="zh-Hant"?"地鐵模擬器":"地铁模拟器")+'</a><a href="/connect">'+esc(lang==="en"?"Connect your AI agent":lang==="zh-Hant"?"連接你的 AI agent":"连接你的 AI agent")+'</a><a href="/api-docs">API</a><a href="/terms?lang='+lang+'">'+esc(d.terms)+'</a><a href="/privacy?lang='+lang+'">'+esc(d.privacy)+'</a><a href="/submit?lang='+lang+'">'+esc(d.submit)+'</a><a href="mailto:taigu3103@gmail.com">'+esc(d.contact)+': taigu3103@gmail.com</a></nav>'
   +'<div class="footlang"><button data-footlang="en">EN</button><button data-footlang="zh-Hant">繁體</button><button data-footlang="zh-Hans">簡體</button></div></div>'
   +'<div class="copyright">© 2026 '+esc(d.siteName)+'</div>';
-  footer.querySelectorAll("[data-footlang]").forEach(b=>{b.classList.toggle("active",b.dataset.footlang===lang);b.addEventListener("click",()=>{lang=b.dataset.footlang;try{localStorage.setItem("hk3d-lang",lang);const u=new URL(location.href);u.searchParams.set("lang",lang);history.replaceState(null,"",u);}catch(e){}applyLang();});});
+  footer.querySelectorAll("[data-footlang]").forEach(b=>{b.classList.toggle("active",b.dataset.footlang===lang);b.addEventListener("click",()=>changeLanguage(b.dataset.footlang));});
   badge.textContent=loaded?fmt(d.badgeIndexed,{n:all.length}):"● "+d.loading;
   if(!loaded)count.textContent=d.loading;
   trending.innerHTML="<span>"+esc(d.trending)+"</span>"+d.trend.map((item,i)=>'<button data-trend="'+i+'">'+esc(item.label)+"</button>").join("");
@@ -364,14 +363,8 @@ function applyLang(){
     if(item.theme){sel.value="theme:"+item.theme;q.value="";clearNl();render();grid.scrollIntoView({behavior:"smooth"});}
     else{q.value=item.q||"";sel.value="";doSearch();}
   }));
-  document.querySelectorAll("#langswitch button").forEach(b=>{
-    b.classList.toggle("active",b.dataset.lang===lang);
-    b.setAttribute("aria-pressed",b.dataset.lang===lang?"true":"false");
-  });
   buildSelect();
   renderChips();
-  if(loaded)render();
-  if(modal.style.display==="flex"&&modal.dataset.openId)openObj(Number(modal.dataset.openId));
 }
 function buildSelect(){
   const d=t();const prev=sel.value;
@@ -391,8 +384,18 @@ async function load(){
   sTheme.textContent=themesList.length;
   sGlb.textContent=all.filter(isGlb).length;
   applyLang();
-  const oid=new URLSearchParams(location.search).get("object");
-  if(oid&&all.some(x=>x.id===Number(oid)))openObj(Number(oid));
+  if(page.category)sel.value="cat:"+page.category;
+  if(!grid.firstElementChild)render();
+  else {
+    const objectsById=new Map(all.map(x=>[String(x.id),x]));
+    const d=t();
+    for(const card of grid.querySelectorAll("[data-object-id]")){
+      const object=objectsById.get(card.dataset.objectId);
+      if(object)card.insertAdjacentHTML("beforeend",codeActions(object,d));
+    }
+    count.textContent=fmt(d.count,{total:all.length,shown:grid.childElementCount});
+  }
+  if(page.object&&(location.hash==="#preview"||new URLSearchParams(location.search).has("object")))openObj(page.object);
   if(location.pathname==="/submit")openSubmit();
   try{const pend=JSON.parse(sessionStorage.getItem("hk3d-pending-download")||"null");
     if(pend&&authUser()){sessionStorage.removeItem("hk3d-pending-download");
@@ -441,6 +444,7 @@ function render(){
   const d=t();
   const qv=q.value.trim().toLowerCase();
   const sv=sel.value;
+  if(!loaded)return;
   const base=nlResults||all;
   const list=base.filter(x=>{
     if(sv.startsWith("cat:")&&x.category!==sv.slice(4))return false;
@@ -449,7 +453,7 @@ function render(){
     return !qv||(x.name+" "+x.title_zh+" "+(legacyTitle(x)||"")+" "+x.tags+" "+x.themes).toLowerCase().includes(qv);
   });
   count.textContent=fmt(d.count,{total:nlResults?nlResults.length:all.length,shown:list.length});
-  grid.innerHTML=list.map(x=>'<article class="card" onclick="openObj('+x.id+')"><div class="thumb">'+(x.thumbnail_url?'<img src="'+esc(x.thumbnail_url)+'" alt="'+esc(objName(x))+' 3D model" loading="lazy" decoding="async">':(ICON[x.category]||"🧊"))+'</div><h3><a href="/?object='+x.id+'" onclick="event.preventDefault();event.stopPropagation();openObj('+x.id+')" style="color:inherit;text-decoration:none">'+esc(objName(x))+'</a></h3>'+(isGlb(x)?'<span class="tag real">'+esc(d.real3d)+'</span>':"")+objectTagLabels(x).map(label=>'<span class="tag">'+esc(label)+"</span>").join("")+'<div class="code-actions">'+codeButton(x,d)+'</div></article>').join("")||"<p>"+esc(d.noResults)+"</p>";
+  grid.innerHTML=list.map(x=>'<article class="card" data-object-id="'+x.id+'"><div class="thumb">'+(x.thumbnail_url?'<img src="'+esc(x.thumbnail_url)+'" alt="'+esc(objName(x))+'" width="320" height="160" loading="lazy" decoding="async">':(ICON[x.category]||"🧊"))+'</div><h3><a href="'+localizedPath(objectPath(x.id),lang)+'">'+esc(objName(x))+'</a></h3>'+(isGlb(x)?'<span class="tag real">'+esc(d.real3d)+'</span>':"")+objectTagLabels(x).map(label=>'<span class="tag">'+esc(label)+"</span>").join("")+codeActions(x,d)+"</article>").join("")||"<p>"+esc(d.noResults)+"</p>";
 }
 function syncModalLock(){const anyOpen=[modal,submitModal,authModal,shareModal].some(m=>m&&m.style.display==="flex");document.body.classList.toggle("modal-open",anyOpen);}
 
@@ -493,7 +497,7 @@ const BRAND_ICONS={
  ig:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none"/></svg>',
  copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
  native:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>'};
-function shareUrlFor(id){return location.origin+"/?"+(id?"object="+id+"&":"")+"lang="+lang;}
+function shareUrlFor(id){return page.site+localizedPath(id?objectPath(id):"/",lang);}
 function shareBarHTML(id,title){
   const d=t();const url=shareUrlFor(id);const text=title+" — "+d.tagline;
   const eu=encodeURIComponent(url),et=encodeURIComponent(text);
@@ -524,6 +528,9 @@ async function copyShareLink(url,msg,okText){
 }
 function codeButton(x,d){
   return '<button type="button" class="code-button" aria-haspopup="dialog" onclick="event.stopPropagation();openCode('+x.id+')">'+esc(d.showCode)+'</button>';
+}
+function codeActions(x,d){
+  return '<div class="code-actions">'+codeButton(x,d)+'</div>';
 }
 function modelSnippets(x,d){
   let url;
@@ -743,8 +750,14 @@ function openObj(id){
   const x=all.find(o=>o.id===id); if(!x)return;
   const d=t();
   modal.dataset.openId=id;
-  try{const u=new URL(location.href);u.searchParams.set("object",id);u.searchParams.set("lang",lang);history.replaceState(null,"",u);}catch(e){}
+  history.replaceState(null,"",localizedPath(objectPath(id),lang)+"#preview");
   const hasGlb=isGlb(x);
+  if(hasGlb&&!document.querySelector("#modelViewerScript")){
+    const script=document.createElement("script");
+    script.id="modelViewerScript";script.type="module";script.src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js";
+    script.addEventListener("error",()=>script.remove());
+    document.head.append(script);
+  }
   const viewer=hasGlb?'<div class="viewer"><model-viewer src="'+esc(x.model_url)+'" poster="'+esc(x.thumbnail_url||"")+'" loading="eager" reveal="auto" camera-controls autoplay auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none" camera-orbit="35deg 62deg auto" min-camera-orbit="auto 5deg auto" max-camera-orbit="auto 175deg auto" exposure="1.8" environment-image="neutral" shadow-intensity="0.6" shadow-softness="0.8" tone-mapping="neutral" alt="'+esc(objName(x))+'"></model-viewer><button type="button" class="fsbtn" id="fsBtn" aria-label="'+esc(d.fullscreen)+'">'+esc(d.fullscreen)+'</button></div>':'<div class="viewer"><div class="spin">'+(ICON[x.category]||"🧊")+'</div><div>'+esc(d.noModel)+'</div></div>';
   const download=canDownload(x)?'<button type="button" class="dlbtn" data-download="glb">'+esc(d.downloadGlb)+'</button>'+(legacyNames[x.id]===x.name&&x.id===33?'<button type="button" class="dlbtn" data-download="usdz">'+esc(d.downloadUsdz)+'</button>':""):"";
   const tagText=String(x.tags||"").split(",").filter(Boolean).map(tag=>d.tagLabels[tag]||tag).join(lang==="en"?", ":"、");
@@ -764,12 +777,21 @@ sel.addEventListener("input",render);
 searchShortcut.addEventListener("click",()=>{window.scrollTo({top:0,behavior:"smooth"});setTimeout(()=>q.focus({preventScroll:true}),350)});
 searchBtn.addEventListener("click",doSearch);
 q.addEventListener("keydown",e=>{if(e.key==="Enter")searchBtn.click()});
-document.querySelectorAll("#langswitch button").forEach(b=>b.addEventListener("click",()=>{
-  lang=b.dataset.lang;
-  try{localStorage.setItem("hk3d-lang",lang);const u=new URL(location.href);u.searchParams.set("lang",lang);history.replaceState(null,"",u);}catch(e){}
-  applyLang();
+document.querySelectorAll("#langswitch a").forEach(a=>a.addEventListener("click",e=>{
+  if(e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  try{localStorage.setItem("hk3d-lang",a.dataset.lang);}catch(e){}
+  if(modal.dataset.openId){e.preventDefault();changeLanguage(a.dataset.lang);}
 }));
-function closeObj(){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});const vf=box.querySelector(".viewer-full");if(vf)vf.classList.remove("viewer-full");modal.style.display="none";syncModalLock();modal.dataset.openId="";try{const u=new URL(location.href);u.searchParams.delete("object");history.replaceState(null,"",u);}catch(e){}}
+grid.addEventListener("click",e=>{
+  if(!loaded||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+  const card=e.target.closest("[data-object-id]");
+  if(card){e.preventDefault();openObj(Number(card.dataset.objectId));}
+});
+document.querySelector("[data-open-preview]")?.addEventListener("click",()=>{
+  if(loaded)openObj(page.object);
+  else location.hash="preview";
+});
+function closeObj(){if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});const vf=box.querySelector(".viewer-full");if(vf)vf.classList.remove("viewer-full");modal.style.display="none";syncModalLock();modal.dataset.openId="";history.replaceState(null,"",pageUrl);}
 modal.addEventListener("click",e=>{if(e.target===modal)closeObj()});
 
 const LICENCES=["CC0","CC BY 4.0","CC BY-SA 4.0","CC BY-NC 4.0","own scan, check before commercial use","other, check before commercial use"];
@@ -779,7 +801,7 @@ function openSubmit(){
   +'<form class="form" id="submitForm">'
   +'<label for="submit-name">'+esc(d.fName)+' *</label><input type="text" id="submit-name" name="name" required maxlength="200">'
   +'<label for="submit-title-zh">'+esc(d.fTitleZh)+' *</label><input type="text" id="submit-title-zh" name="title_zh" required maxlength="200">'
-  +'<label>'+esc(d.fCategory)+'</label><select name="category">'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(catLabel(c))+'</option>').join("")+'</select>'
+  +'<label>'+esc(d.fCategory)+'</label><select name="category">'+["transport","food","street","culture","buildings","convenience"].map(c=>'<option value="'+c+'">'+esc(catLabel(c))+'</option>').join("")+'</select>'
   +'<label>'+esc(d.fThemes)+'</label><div class="checks">'+themesList.map(x=>'<label><input type="checkbox" name="theme" value="'+esc(x.theme)+'">'+esc(themeLabel(x.theme))+'</label>').join("")+'</div>'
   +'<label>'+esc(d.fDesc)+'</label><textarea name="description" rows="3" maxlength="2000"></textarea>'
   +'<label>'+esc(d.fTags)+'</label><input type="text" name="tags" maxlength="500">'
@@ -788,7 +810,7 @@ function openSubmit(){
   +'<label>'+esc(d.fModel)+' *</label><input type="file" name="model" accept=".glb,model/gltf-binary" required>'
   +'<label>'+esc(d.fPreview)+'</label><input type="file" name="preview" accept="image/jpeg,image/png,image/webp">'
   +'<input type="text" name="website" class="hp" tabindex="-1" autocomplete="off">'
-  +'<p id="submitMsg" class="hint"></p>'
+  +'<p id="submitMsg" class="hint" role="status"></p>'
   +'<button class="closebtn" type="submit" id="submitSend">'+esc(d.submitSend)+'</button> '
   +'<button class="search-shortcut" type="button" onclick="closeSubmit()">'+esc(d.close)+'</button></form>';
   submitModal.style.display="flex";syncModalLock();
@@ -841,7 +863,7 @@ function adminBearer(){
  if(authGet("hk3d-admin-kind")==="authgear")return authGet("hk3d-access")||adminToken();
  return adminToken();}
 function adminTouch(){if(adminToken()&&authGet("hk3d-admin-kind")!=="authgear")authSet("hk3d-admin-exp",String(Date.now()+ADMIN_TTL));}
-function adminLogout(msg){authClear();
+function adminLogout(msg){authClear();clearReviewFiles();
  if(adminTimer)clearInterval(adminTimer);if(typeof renderAuthArea==="function")renderAuthArea();renderAdmin(msg||"已登出 / Logged out");}
 async function adminFetch(path,opts={}){
   const token=adminBearer();
@@ -866,7 +888,7 @@ async function authgearLogin(page,retryState){
   // Store the exact redirect_uri/issuer/client used so token exchange always matches authorize,
   // even if the page JS was cached from before an Authgear switch.
   const prevRet=sessionStorage.getItem("hk3d-auth-return");
-  const ret=(location.pathname==="/admin"&&prevRet&&prevRet!=="/admin")?prevRet:(location.pathname+location.search);
+  const ret=(location.pathname==="/admin"&&prevRet&&prevRet!=="/admin")?prevRet:(location.pathname+location.search+location.hash);
   if(retryState){
     try{
       const key="hk3d-vibe-signin-draft";
@@ -1096,7 +1118,7 @@ async function renderAdmin(msg){
    +'<p><button class="closebtn" type="submit">載入 / Load</button></p></form>'
    +(token?'<h3>渠道流量 / Channel traction（/go 連結點擊）</h3><div id="attributionList"></div>':"")
    +(token?'<h3 style="margin-top:32px">Beta waitlist 會員審核 / Beta waitlist members</h3><div id="memberList"></div>':"")
-   +(token?'<h3 style="margin-top:32px">待審核提交 / Pending submissions</h3><div id="adminList"></div>':"")
+   +(token?'<h3 style="margin-top:32px">待審核提交 / Pending submissions</h3><p id="reviewStatus" role="status"></p><div id="adminList"></div>':"")
    +(token?'<h3 style="margin-top:32px">物件管理 / Manage objects</h3>'
      +'<div class="adminsearch"><input type="text" id="objSearch" placeholder="搜尋物件：名稱 / 中文 / tags / Search objects">'
      +'<button class="editbtn" type="button" id="objSearchBtn">搜尋 / Search</button></div>'
@@ -1159,18 +1181,41 @@ async function loadMembers(){
     if(rr.ok)loadMembers();else{btn.disabled=false;alert("Error "+rr.status);}
   }));
 }
-async function loadPending(){
-  const list=document.getElementById("adminList");if(!list)return;list.innerHTML="Loading…";
-  const r=await adminFetch("/api/submissions?status=pending");
-  if(!r.ok){list.innerHTML="Error "+r.status+"（檢查 token / check token）";return;}
-  const data=await r.json();
-  if(!data.submissions.length){list.innerHTML="<p>冇待審核提交 / No pending submissions.</p>";return;}
-  list.innerHTML='<p class="en">先審相片，再批准整個提交。未批准嘅相唔會公開做預覽圖。/ Review the photo first; only an approved photo is published as thumbnail.</p>'
+let reviewUrls = [];
+function clearReviewFiles(){
+  for(const url of reviewUrls)URL.revokeObjectURL(url);
+  reviewUrls=[];
+}
+function reviewStatus(message){
+  const status=document.getElementById("reviewStatus");
+  if(status)status.textContent=message;
+}
+async function loadPending(offset=0){
+  const list=document.getElementById("adminList");if(!list)return;
+  clearReviewFiles();
+  const view=document.createElement("div");
+  view.textContent="Loading…";
+  list.replaceChildren(view);
+  let data;
+  try{
+    const r=await adminFetch("/api/submissions?status=pending&limit=10&offset="+offset);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    data=await r.json();
+  }catch(e){
+    view.textContent="未能載入 / Could not load submissions: "+e.message+" ";
+    const retry=document.createElement("button");retry.textContent="重試 / Retry";
+    retry.onclick=()=>loadPending(offset);view.append(retry);return;
+  }
+  if(!view.isConnected)return;
+  if(!data.submissions.length&&offset){return loadPending(Math.max(0,offset-10));}
+  if(!data.submissions.length){view.textContent="冇待審核提交 / No pending submissions.";return;}
+  view.dataset.offset=offset;
+  view.innerHTML='<p class="en">先審相片，再批准整個提交。未批准嘅相唔會公開做預覽圖。/ Review the photo first; only an approved photo is published as thumbnail.</p>'
    +data.submissions.map(x=>{const ps=x.preview_status||"pending";return '<div class="subcard" id="sub-'+x.id+'"><b>#'+x.id+" "+esc(x.name)+" / "+esc(x.title_zh)+'</b>'
    +'<p class="en">'+esc(x.category)+" · "+esc(x.themes||"-")+" · "+esc(x.author)+" · "+esc(x.licence)+" · "+esc(x.created_at)+'</p>'
    +'<p>'+esc(x.description||"")+'</p><p class="en">tags: '+esc(x.tags||"-")+'</p>'
    +aiLine(x)
-   +'<div id="subprev-'+x.id+'"></div>'
+   +'<button type="button" data-review-files="'+x.id+'">查看附件 / Load files</button><div id="subprev-'+x.id+'"></div>'
    +(x.has_preview?'<div class="photobar"><span class="pstatus '+esc(ps)+'">相片 / Photo: '+esc(ps)+(x.preview_flag?" · "+esc(x.preview_flag):"")+'</span>'
      +'<button class="okbtn" onclick="reviewPhoto('+x.id+',\\'approve\\')">批准相片</button>'
      +'<button class="nobtn" onclick="reviewPhoto('+x.id+',\\'reject\\')">拒絕相片</button>'
@@ -1178,38 +1223,70 @@ async function loadPending(){
      :'<p class="en">冇預覽相 / No preview photo</p>')
    +'<div class="photobar"><button class="okbtn" onclick="reviewSub('+x.id+',\\'approve\\')">批准提交 / Approve</button>'
    +'<button class="nobtn" onclick="reviewSub('+x.id+',\\'reject\\')">拒絕提交 / Reject</button></div></div>';}).join("");
-  for(const x of data.submissions){
-    const holder=document.getElementById("subprev-"+x.id);
-    if(x.has_preview){
-      const pr=await adminFetch("/api/submissions/"+x.id+"/file/preview");
-      if(pr.ok){const img=document.createElement("img");img.className="photobig";img.alt="預覽相 / preview photo #"+x.id;
-        img.title="撳一下放大 / Click to zoom";img.src=URL.createObjectURL(await pr.blob());
-        img.addEventListener("click",()=>img.classList.toggle("zoom"));holder.appendChild(img);}
-    }
-    const mr=await adminFetch("/api/submissions/"+x.id+"/file/model");
-    if(mr.ok){
-      const mv=document.createElement("model-viewer");
-      mv.src=URL.createObjectURL(await mr.blob());mv.setAttribute("camera-controls","");mv.setAttribute("autoplay","");mv.setAttribute("exposure","1.8");mv.setAttribute("environment-image","neutral");mv.setAttribute("shadow-intensity","0.6");mv.setAttribute("shadow-softness","0.8");mv.setAttribute("tone-mapping","neutral");
-      mv.style.cssText="width:100%;height:300px;background:#f8fafc;border-radius:12px";
-      holder.appendChild(mv);
-    }
+
+  for(const button of view.querySelectorAll("[data-review-files]")){
+    const item=data.submissions.find(x=>String(x.id)===button.dataset.reviewFiles);
+    button.onclick=async()=>{
+      button.disabled=true;
+      const holder=document.getElementById("subprev-"+item.id);
+      holder.textContent="Loading…";
+      let failed=false;
+      const load=async(kind)=>{
+        const r=await adminFetch("/api/submissions/"+item.id+"/file/"+kind);
+        if(!r.ok)throw new Error(kind+" HTTP "+r.status);
+        const blob=await r.blob();
+        if(!holder.isConnected)return;
+        const address=URL.createObjectURL(blob);
+        reviewUrls.push(address);
+        if(kind==="preview"){
+          const img=document.createElement("img");img.className="photobig";img.alt="預覽相 / Preview photo";
+          img.src=address;img.onclick=()=>img.classList.toggle("zoom");holder.append(img);
+        }else{
+          const mv=document.createElement("model-viewer");mv.src=address;mv.setAttribute("camera-controls","");
+          mv.style.cssText="width:100%;height:300px;background:#f8fafc;border-radius:12px";holder.append(mv);
+        }
+      };
+      holder.replaceChildren();
+      for(const kind of item.has_preview?["preview","model"]:["model"]){
+        try{await load(kind);}catch(e){failed=true;const line=document.createElement("p");line.textContent="附件未能載入 / File unavailable: "+e.message;holder.append(line);}
+      }
+      if(failed)button.disabled=false;else button.remove();
+    };
   }
+  for(const [position,label] of [[data.pagination.prev_offset,"上一頁 / Previous"],[data.pagination.next_offset,"下一頁 / Next"]]){
+    if(position===null)continue;
+    const button=document.createElement("button");button.textContent=label;button.onclick=()=>loadPending(position);view.append(button);
+  }
+}
+async function runReview(id,path,body,success){
+  const card=document.getElementById("sub-"+id);
+  if(!card||card.dataset.busy)return;
+  const offset=Number(card.parentElement.dataset.offset);
+  const buttons=[...card.querySelectorAll("button:not(:disabled)")];
+  card.dataset.busy="true";
+  buttons.forEach(b=>b.disabled=true);
+  reviewStatus("處理中 / Saving #"+id+"…");
+  try{
+    const r=await adminFetch("/api/submissions/"+id+"/"+path,{method:"POST",headers:{"Content-Type":"application/json"},body});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok){
+      if(r.status===409)await loadPending(offset);
+      throw new Error(data.error||"HTTP "+r.status);
+    }
+    reviewStatus(success(data));
+    await loadPending(offset);
+  }catch(e){reviewStatus("未能儲存 / Could not save #"+id+": "+e.message);}
+  finally{delete card.dataset.busy;buttons.forEach(b=>b.disabled=false);}
 }
 async function reviewPhoto(id,action){
   let body=null;
   if(action==="flag"){const reason=prompt("標記原因 / Flag reason","inappropriate");if(reason===null)return;body=JSON.stringify({reason});}
   else if(!confirm(action+" photo of submission #"+id+"?"))return;
-  const r=await adminFetch("/api/submissions/"+id+"/preview/"+action,{method:"POST",headers:{"Content-Type":"application/json"},body});
-  const data=await r.json().catch(()=>({}));
-  alert(r.ok?("相片狀態 / Photo: "+data.preview_status):("Error "+r.status+" "+(data.error||"")));
-  loadPending();
+  await runReview(id,"preview/"+action,body,data=>"相片狀態 / Photo #"+id+": "+data.preview_status);
 }
 async function reviewSub(id,action){
   if(!confirm(action+" submission #"+id+"?"))return;
-  const r=await adminFetch("/api/submissions/"+id+"/"+action,{method:"POST"});
-  const data=await r.json().catch(()=>({}));
-  alert(r.ok?("OK "+JSON.stringify(data)):("Error "+r.status+" "+(data.error||"")));
-  loadPending();
+  await runReview(id,action,null,()=>action==="approve"?"已發佈 / Published #"+id:"已拒絕 / Rejected #"+id);
 }
 
 // ---- Admin object manager: list/search, edit metadata, replace GLB/preview, delete ----
@@ -1292,19 +1369,18 @@ async function deleteObject(id,name){
 authgearHandleCallback().then(async done=>{renderAuthArea();if(!done)await refreshProfile();renderAuthArea();if(location.pathname==="/admin"&&!done)renderAdmin();});
 applyLang();
 load().catch(e=>{count.textContent=t().loadFail+e.message});
-window.addEventListener("pageshow",e=>{if(e.persisted){applyLang();if(!loaded)load().catch(err=>{count.textContent=t().loadFail+err.message});else render();renderAuthArea();}});
+window.addEventListener("pageshow",e=>{if(e.persisted){applyLang();if(!loaded)load().catch(err=>{count.textContent=t().loadFail+err.message});renderAuthArea();}});
 </script></body></html>`;
 
-const SITE="https://hk-3d-objects-web.taigu3103.workers.dev";
+const LEGACY_SITE="https://hk-3d-objects-web.taigu3103.workers.dev";
 const API_BASE="https://hk-3d-objects-api.taigu3103.workers.dev";
-const OG_IMG="https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/cup-preview.jpg";
-const SEO={
- en:{title:"Hong Kong 3D Asset Database — Find the 3D asset you want",desc:"Search and download 3D assets of everyday Hong Kong objects: cha chaan teng, convenience stores, transport, street and culture. Real GLB models included."},
- "zh-Hant":{title:"香港 3D 資產資料庫 — 搵你要嘅 3D 資產",desc:"搜尋及下載香港常見物件 3D 資產：茶餐廳、便利店、交通、街道與文化，附真 GLB 模型。"},
- "zh-Hans":{title:"香港 3D 资产资料库 — 找到你想要的 3D 资产",desc:"搜索及下载香港常见物件 3D 资产：茶餐厅、便利店、交通、街道与文化，附真 GLB 模型。"}
-};
-const escHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function getObjects(env){try{const r=await env.API.fetch("https://api/api/objects");const d=await r.json();return d.objects||[];}catch(e){return[];}}
+async function getObjects(env) {
+  const response=await env.API.fetch("https://api/api/objects");
+  if(!response.ok)throw new Error("Catalog unavailable");
+  const { objects }=await response.json();
+  if(!Array.isArray(objects))throw new Error("Invalid catalog");
+  return objects;
+}
 
 const LEGAL={
  en:{terms:{title:"Terms of Service",updated:"Last updated: 19 December 2026 (draft)",body:[
@@ -1368,9 +1444,7 @@ function legalPage(kind,lang,site){
   +'<title>'+escHtml(doc.title)+' — Hong Kong 3D Asset Database</title>'
   +"<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 58,19 32,34 6,19' fill='%2338bdf8'/%3E%3Cpolygon points='6,19 32,34 32,60 6,45' fill='%232563eb'/%3E%3Cpolygon points='58,19 32,34 32,60 58,45' fill='%23dc2626'/%3E%3C/svg%3E\">"
   +'<link rel="canonical" href="'+site+'/'+kind+'?lang='+lang+'">'
-  +'<link rel="alternate" hreflang="en" href="'+site+'/'+kind+'?lang=en">'
-  +'<link rel="alternate" hreflang="zh-Hant" href="'+site+'/'+kind+'?lang=zh-Hant">'
-  +'<link rel="alternate" hreflang="zh-Hans" href="'+site+'/'+kind+'?lang=zh-Hans">'
+  +htmlAlternates(site,"/"+kind,(path,language)=>path+"?lang="+language)
   +'<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang HK","PingFang SC","Microsoft JhengHei","Microsoft YaHei",sans-serif;background:#fbfcfe;color:#0b1220}.legalpage{max-width:820px;margin:auto;padding:36px 24px 64px;line-height:1.75}.legalpage h1{font-size:40px;letter-spacing:-.02em}.legalpage h2{margin-top:30px;font-size:21px}.legalpage p{color:#334155}a{color:#2563eb}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}</style></head><body>'
   +'<main class="legalpage"><div class="top"><a href="/?lang='+lang+'">← '+escHtml(home)+'</a><span><a href="/'+kind+'?lang=en">EN</a> · <a href="/'+kind+'?lang=zh-Hant">繁體</a> · <a href="/'+kind+'?lang=zh-Hans">簡體</a></span></div>'
   +'<h1>'+escHtml(doc.title)+'</h1><p>'+escHtml(doc.updated)+'</p>'
@@ -2115,9 +2189,10 @@ const I18N = {
     download:"Download GLB",hint:"Drag to orbit · Scroll or pinch to zoom · Tap to select",
     badgeLocal:"AI is unavailable. A local template was used.",
     panelTitle:"Submit to Catalog",panelNote:"Your model, preview and parametric design will be public if approved.",
-    fName:"English name",fTitleZh:"Chinese name",fCategory:"Category",fDesc:"Description",fAuthor:"Author",fLicence:"Licence",
+    fName:"English name",fTitleZh:"Chinese name",fCategory:"Category",fDesc:"Description",fLicence:"Licence",
+    accountAuthor:"The author is taken from your signed-in account.",uploadTooLarge:"The model or preview exceeds the upload limit.",
     confirm:"Send for review",close:"Close",descDefault:"Made in the Hong Kong 3D studio.",
-    invalid:"Name, Chinese name and author are required.",submitting:"Submitting…",submitted:"Submitted for review",failed:"Submission failed",
+    invalid:"English and Chinese names are required.",submitting:"Submitting…",submitted:"Submitted for review",failed:"Submission failed",
     categories:{transport:"Transport",food:"Food",street:"Street",culture:"Culture",buildings:"Buildings",convenience:"Convenience store"}
   },
   "zh-Hant":{
@@ -2126,9 +2201,10 @@ const I18N = {
     download:"下載 GLB",hint:"拖動旋轉 · 滾動或捏合縮放 · 點擊選擇",
     badgeLocal:"暫時無法使用 AI，已套用本地模板。",
     panelTitle:"提交到目錄",panelNote:"模型、預覽圖及參數化設計通過審核後將會公開。",
-    fName:"英文名稱",fTitleZh:"中文名稱",fCategory:"分類",fDesc:"描述",fAuthor:"作者",fLicence:"授權",
+    fName:"英文名稱",fTitleZh:"中文名稱",fCategory:"分類",fDesc:"描述",fLicence:"授權",
+    accountAuthor:"作者以已登入帳戶為準。",uploadTooLarge:"模型或預覽圖超出上載大小限制。",
     confirm:"提交審核",close:"關閉",descDefault:"於香港 3D 工作室製作。",
-    invalid:"請填寫英文名稱、中文名稱和作者。",submitting:"提交中…",submitted:"已提交審核",failed:"提交失敗",
+    invalid:"請填寫英文名稱和中文名稱。",submitting:"提交中…",submitted:"已提交審核",failed:"提交失敗",
     categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建築",convenience:"便利店"}
   },
   "zh-Hans":{
@@ -2137,9 +2213,10 @@ const I18N = {
     download:"下载 GLB",hint:"拖动旋转 · 滚动或捏合缩放 · 点击选择",
     badgeLocal:"暂时无法使用 AI，已应用本地模板。",
     panelTitle:"提交到目录",panelNote:"模型、预览图及参数化设计通过审核后将会公开。",
-    fName:"英文名称",fTitleZh:"中文名称",fCategory:"分类",fDesc:"描述",fAuthor:"作者",fLicence:"授权",
+    fName:"英文名称",fTitleZh:"中文名称",fCategory:"分类",fDesc:"描述",fLicence:"授权",
+    accountAuthor:"作者以已登录账户为准。",uploadTooLarge:"模型或预览图超出上传大小限制。",
     confirm:"提交审核",close:"关闭",descDefault:"在香港 3D 工作室制作。",
-    invalid:"请填写英文名称、中文名称和作者。",submitting:"提交中…",submitted:"已提交审核",failed:"提交失败",
+    invalid:"请填写英文名称和中文名称。",submitting:"提交中…",submitted:"已提交审核",failed:"提交失败",
     categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建筑",convenience:"便利店"}
   }
 };
@@ -2682,13 +2759,13 @@ async function handlePrompt(prompt,mode){
 $("composer").onsubmit=e=>{e.preventDefault();handlePrompt($("prompt").value.trim(),$("mode").value);};
 
 // ---- GLB export (real GLTFExporter, binary) ----
-async function exportGlbBlob(){
+async function exportGlbBlob(group = modelGroup){
   const exporter = new GLTFExporter();
-  const result = await exporter.parseAsync(modelGroup, { binary:true });
+  const result = await exporter.parseAsync(group, { binary:true });
   return new Blob([result], { type:"model/gltf-binary" });
 }
-function fileSlug(){
-  return (currentSpec?.name||"vibe-asset").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "vibe-asset";
+function fileSlug(name = currentSpec?.name){
+  return (name||"vibe-asset").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "vibe-asset";
 }
 $("downloadBtn").addEventListener("click", async ()=>{
   if(!modelGroup) return;
@@ -2713,18 +2790,13 @@ async function openPanel(){
     if(outline) outline.visible=true;
     const [glb,preview]=await Promise.all([exportGlbBlob(),previewPromise]);
     const field=(id,label,value)=>"<label for='"+id+"'>"+esc(label)+" *</label><input id='"+id+"' maxlength='200' value='"+esc(value)+"' required>";
-    let author="";
-    try{
-      const user=JSON.parse(localStorage.getItem("hk3d-user")||sessionStorage.getItem("hk3d-user")||"{}");
-      author=user.name||(user.email||"").split("@")[0]||"";
-    }catch(e){}
     $("panelBox").innerHTML="<h2 id='panelTitle'>"+esc(d.panelTitle)+"</h2><p>"+esc(d.panelNote)+"</p>"
       +"<form id='catalogForm'>"
       +field("pf-name",d.fName,spec.name)+field("pf-title",d.fTitleZh,spec.name_zh)
       +"<label for='pf-cat'>"+esc(d.fCategory)+"</label><select id='pf-cat'>"
       +options(CATEGORIES,CATEGORIES.map(c=>d.categories[c]),spec.category)+"</select>"
       +"<label for='pf-desc'>"+esc(d.fDesc)+"</label><textarea id='pf-desc' rows='2' maxlength='2000'>"+esc(d.descDefault)+"</textarea>"
-      +field("pf-author",d.fAuthor,author)
+      +"<p>"+esc(d.accountAuthor)+"</p>"
       +"<label for='pf-lic'>"+esc(d.fLicence)+"</label><select id='pf-lic'>"
       +options(LICENCES,LICENCES,"CC BY 4.0")+"</select>"
       +"<p id='submitMsg' role='status'></p><div class='row'><button class='tbtn primary' id='confirmBtn'>"+esc(d.confirm)+"</button>"
@@ -2733,14 +2805,16 @@ async function openPanel(){
       e.preventDefault();
       const token=authToken(); if(!token){showGate();return;}
       const fields={name:$("pf-name").value.trim(),title_zh:$("pf-title").value.trim(),category:$("pf-cat").value,
-        description:$("pf-desc").value,author:$("pf-author").value.trim(),licence:$("pf-lic").value,tags:"vibe-coded, procedural, parametric"};
+        description:$("pf-desc").value,licence:$("pf-lic").value,tags:"vibe-coded, procedural, parametric"};
       const msg=$("submitMsg");
-      if(!fields.name||!fields.title_zh||!fields.author){msg.textContent=d.invalid;return;}
+      if(!fields.name||!fields.title_zh){msg.textContent=d.invalid;return;}
+      if(glb.size>20*1024*1024||preview?.size>5*1024*1024){msg.textContent=d.uploadTooLarge;return;}
       const button=$("confirmBtn");
       button.disabled=true;msg.textContent=d.submitting;
       try{
         const form=new FormData();
         Object.entries(fields).forEach(([key,value])=>form.append(key,value));
+        form.append("website","");
         form.append("source_spec",JSON.stringify(spec));
         form.append("model",glb,slug+".glb");
         if(preview) form.append("preview",preview,slug+".png");
@@ -2748,7 +2822,7 @@ async function openPanel(){
         if(response.status===401||response.status===403){button.disabled=false;showGate(response.status===403);return;}
         const data=await response.json();
         if(response.ok&&data.ok){msg.textContent=d.submitted+" (#"+data.id+")";return;}
-        msg.textContent=d.failed+" · "+response.status;
+        msg.textContent=d.failed+" · "+(data.message||data.error||response.status);
       }catch(e){msg.textContent=d.failed;}
       button.disabled=false;
     };
@@ -3774,10 +3848,11 @@ window.__metroSim={scene,camera,player,npcs,addScore,version:"metro-sim-v3-kenne
 const GO_CHANNELS=["rednote","threads","youtube","x","bilibili","instagram","facebook","whatsapp","telegram","reddit","tiktok","douyin","wechat","linkedin","producthunt","indiehackers","hackernews","direct"];
 export default { async fetch(request,env,ctx){
  const url=new URL(request.url);
- const site=env.SITE_ORIGIN||url.origin;
- const scriptValue=value=>JSON.stringify(value).replaceAll("<","\\u003c");
+ const site=env.SITE_ORIGIN||SITE;
+ const previewOrigin=env.LINKED_ASSET_ORIGIN||PREVIEW_ORIGIN;
  const configure=html=>html
-   .replaceAll(SITE,()=>site)
+   .replaceAll(LEGACY_SITE,()=>site)
+   .replaceAll(PREVIEW_ORIGIN+"/previews/",()=>site+"/previews/")
    .replaceAll(API_BASE,()=>url.origin)
    .replaceAll(new URL(API_BASE).host,()=>url.host)
    .replaceAll('"__HK3D_LINKED_ASSET_ORIGIN__"',()=>scriptValue(env.LINKED_ASSET_ORIGIN||""))
@@ -3786,6 +3861,22 @@ export default { async fetch(request,env,ctx){
    .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
  if(url.pathname==="/api"||url.pathname.startsWith("/api/")||url.pathname==="/mcp"||
     url.pathname==="/openapi.json"||url.pathname.startsWith("/media/"))return env.API.fetch(request);
+ if(PREVIEW_PATH.test(url.pathname)){
+   if(request.method!=="GET"&&request.method!=="HEAD")return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
+   const upstream=new URL(url.pathname+url.search,previewOrigin);
+   const fallback=()=>new Response(null,{status:302,headers:{Location:upstream.href,"Cache-Control":"public, max-age=300"}});
+   try{
+     const response=await fetch(upstream,{method:request.method,redirect:"manual"});
+     const type=response.headers.get("Content-Type");
+     if(response.status>=500||(response.status>=300&&response.status<400))return fallback();
+     if(!response.ok||!type?.startsWith("image/"))return new Response(null,{status:404});
+     const headers=new Headers({"Content-Type":type,"Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"});
+     for(const name of ["Content-Length","ETag","Last-Modified"]){
+       if(response.headers.has(name))headers.set(name,response.headers.get(name));
+     }
+     return new Response(response.body,{headers});
+   }catch{return fallback();}
+ }
  if(url.pathname==="/go"||url.pathname.startsWith("/go/")){
    const parts=url.pathname.split("/").filter(Boolean);
    const channel=String(parts[1]||"").toLowerCase();
@@ -3818,8 +3909,8 @@ export default { async fetch(request,env,ctx){
    }
    return new Response(null,{status:302,headers:{Location:target.toString(),"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow","Referrer-Policy":"no-referrer"}});
  }
- if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /vibe\nDisallow: /submit\nDisallow: /go/\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
- if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),SEO[url.searchParams.get("lang")]?url.searchParams.get("lang"):"en",site);
+ if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /vibe\nDisallow: /submit\nDisallow: /go/\nDisallow: /mcp\nDisallow: /api/admin\nDisallow: /api/v1/admin\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
+ if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),locale(url.searchParams.get("lang")),site);
  if(url.pathname==="/vibe"||url.pathname==="/create"){
    const lang=url.searchParams.get("lang");
    const html=Object.hasOwn(VIBE_HEADINGS,lang)?CREATE_HTML
@@ -3831,86 +3922,52 @@ export default { async fetch(request,env,ctx){
  if(url.pathname==="/temple")return new Response(configure(TEMPLE_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"}});
  if(url.pathname==="/connect")return new Response(configure(CONNECT_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});
  if(url.pathname==="/api-docs")return new Response(configure(API_DOCS_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});
- const objects=await getObjects(env);
- if(url.pathname==="/sitemap.xml"){
-   const lm=o=>{const d=String((o&&(o.updated_at||o.created_at))||"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:null;};
-   const latest=objects.map(lm).filter(Boolean).sort().pop()||null;
-   const alt=base=>["en","zh-Hant","zh-Hans"].map(l=>'<xhtml:link rel="alternate" hreflang="'+l+'" href="'+escHtml(base+(base.includes("?")?"&":"?")+"lang="+l)+'"/>').join("")+'<xhtml:link rel="alternate" hreflang="x-default" href="'+escHtml(base)+'"/>';
-   const entry=(loc,lastmod,alts,img)=>"<url><loc>"+escHtml(loc)+"</loc>"+(lastmod?"<lastmod>"+lastmod+"</lastmod>":"")+(alts||"")+(img?"<image:image><image:loc>"+escHtml(img)+"</image:loc></image:image>":"")+"</url>";
-   const entries=[
-     entry(site+"/",latest,alt(site+"/"),OG_IMG),
-     entry(site+"/?lang=zh-Hant",latest,alt(site+"/")),
-     entry(site+"/?lang=zh-Hans",latest,alt(site+"/")),
-     entry(site+"/temple",latest,null,"https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/hk-temple-preview.jpg?v=batch2"),
-     entry(site+"/metro-sim",latest,null,"https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/hk-mtr-platform-sign-preview.jpg?v=metro1"),entry(site+"/api-docs",latest),entry(site+"/connect",latest),
-     entry(site+"/terms?lang=en",null,alt(site+"/terms")),entry(site+"/terms?lang=zh-Hant",null,alt(site+"/terms")),entry(site+"/terms?lang=zh-Hans",null,alt(site+"/terms")),
-     entry(site+"/privacy?lang=en",null,alt(site+"/privacy")),entry(site+"/privacy?lang=zh-Hant",null,alt(site+"/privacy")),entry(site+"/privacy?lang=zh-Hans",null,alt(site+"/privacy")),
-     ...objects.flatMap(o=>{const base=site+"/?object="+o.id;return [entry(base,lm(o),alt(base),o.thumbnail_url),entry(base+"&lang=zh-Hant",lm(o),alt(base),o.thumbnail_url),entry(base+"&lang=zh-Hans",lm(o),alt(base),o.thumbnail_url)];})
-   ];
-   const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+entries.join("\n")+"\n</urlset>\n";
-   return new Response(xml,{headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"public, max-age=3600, s-maxage=3600"}});
+ const lang=locale(url.searchParams.get("lang"));
+ const objectRoute=url.pathname.match(/^\/objects\/(\d+)\/?$/);
+ const categoryRoute=url.pathname.match(/^\/category\/([^/]+)\/?$/);
+ const home=url.pathname==="/"||url.pathname==="/index.html";
+ const indexable=home||!!objectRoute||!!categoryRoute;
+ const adminPage=url.pathname==="/admin";
+ const submitPage=url.pathname==="/submit";
+ const sitemapPage=url.pathname==="/sitemap.xml";
+ const notFound=()=>new Response("Not found",{status:404,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex"}});
+ if(!indexable&&!adminPage&&!submitPage&&!sitemapPage)return notFound();
+ let category;
+ try{category=categoryRoute?decodeURIComponent(categoryRoute[1]):null;}
+ catch{return notFound();}
+ const oid=objectRoute?.[1]||(home?url.searchParams.get("object"):null);
+ let objects=[];
+ if(indexable||sitemapPage){
+   try{objects=await getObjects(env);}
+   catch{return new Response("Catalog temporarily unavailable",{status:503,headers:{"Cache-Control":"no-store","Retry-After":"60"}});}
  }
- if(url.pathname!=="/"&&url.pathname!=="/index.html"&&url.pathname!=="/admin"&&url.pathname!=="/submit")return new Response("Not found",{status:404,headers:{"Content-Type":"text/plain","Cache-Control":"no-store"}});
- const lang=SEO[url.searchParams.get("lang")]?url.searchParams.get("lang"):"en";
- const oid=url.searchParams.get("object");
- const obj=oid?objects.find(o=>String(o.id)===oid):null;
- if(oid&&!obj&&objects.length)return new Response('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Asset not found — Hong Kong 3D Asset Database</title></head><body style="font-family:system-ui;padding:48px 24px;max-width:720px;margin:auto"><h1>Asset not found</h1><p>This 3D asset does not exist or was removed.</p><p><a href="/">Browse all Hong Kong 3D assets</a> · <a href="/temple">Tin Hau Temple fortune</a></p></body></html>',{status:404,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=300","X-Robots-Tag":"noindex, nofollow"}});
- let title=SEO[lang].title,desc=SEO[lang].desc,img=OG_IMG;
- let canonical=site+"/?lang="+lang;
- if(obj){
-   const name=lang==="en"?obj.name:(obj.title_zh||obj.name);
-   title=name+" — "+(lang==="en"?"Hong Kong 3D Asset Database":lang==="zh-Hant"?"香港 3D 資產資料庫":"香港 3D 资产资料库");
-   const legacyDesc=LEGACY_NAMES[obj.id]===obj.name?{33:"Real Object Capture scan of a cha chaan teng milk tea cup, cleaned and downloadable as GLB and USDZ.",34:"Stylised 3D reconstruction of a Hong Kong Fire Services rescue truck F2541 from 6 photos."}[obj.id]:"";
-   desc=(legacyDesc||obj.description||desc).slice(0,300);
-   img=obj.thumbnail_url||OG_IMG;
-   canonical=site+"/?object="+obj.id+"&lang="+lang;
- }
- const altImg=obj?escHtml(lang==="en"?obj.name:(obj.title_zh||obj.name)):"Black & White milk tea cup 3D scan";
- const jsonld=obj?{"@context":"https://schema.org","@graph":[
-   {"@type":"3DModel",name:lang==="en"?obj.name:(obj.title_zh||obj.name),alternateName:obj.name,description:desc,image:img,url:canonical,encodingFormat:"model/gltf-binary",inLanguage:lang,keywords:[obj.category,...String(obj.themes||"").split(",").filter(Boolean),...String(obj.tags||"").split(",").map(x=>x.trim()).filter(Boolean)].join(", "),creator:obj.author?{"@type":"Person",name:obj.author}:undefined,dateModified:String(obj.updated_at||"").slice(0,10)||undefined,isPartOf:{"@type":"CollectionPage",name:"Hong Kong 3D Asset Database",url:site+"/"}},
-   {"@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"Hong Kong 3D Asset Database",item:site+"/"},{"@type":"ListItem",position:2,name:obj.category||"assets",item:site+"/?lang="+lang},{"@type":"ListItem",position:3,name:lang==="en"?obj.name:(obj.title_zh||obj.name),item:canonical}]}]}
-  :{"@context":"https://schema.org","@graph":[{"@type":"WebSite",name:"Hong Kong 3D Asset Database",alternateName:"香港 3D 資產資料庫",url:site+"/",inLanguage:["en","zh-Hant","zh-Hans"],publisher:{"@type":"Organization",name:"Hong Kong 3D Asset Database",url:site+"/",email:"taigu3103@gmail.com"}},{"@type":"CollectionPage",name:SEO[lang].title,description:SEO[lang].desc,url:canonical,inLanguage:lang,mainEntity:{"@type":"ItemList",name:"Hong Kong 3D assets",numberOfItems:objects.length,itemListElement:objects.map((o,i)=>({"@type":"ListItem",position:i+1,url:site+"/?object="+o.id,name:o.name}))}}]};
- const meta=[
-  '<link rel="canonical" href="'+canonical+'">',
-  '<link rel="alternate" hreflang="en" href="'+site+'/?'+(obj?"object="+obj.id+"&":"")+'lang=en">',
-  '<link rel="alternate" hreflang="zh-Hant" href="'+site+'/?'+(obj?"object="+obj.id+"&":"")+'lang=zh-Hant">',
-  '<link rel="alternate" hreflang="zh-Hans" href="'+site+'/?'+(obj?"object="+obj.id+"&":"")+'lang=zh-Hans">',
-  '<link rel="alternate" hreflang="x-default" href="'+site+'/'+(obj?"?object="+obj.id:"")+'">',
-  '<meta property="og:type" content="website">',
-  '<meta property="og:site_name" content="Hong Kong 3D Asset Database">',
-  '<meta property="og:title" content="'+escHtml(title)+'">',
-  '<meta property="og:description" content="'+escHtml(desc)+'">',
-  '<meta property="og:url" content="'+canonical+'">',
-  '<meta property="og:image" content="'+escHtml(img)+'">',
-  '<meta property="og:image:alt" content="'+altImg+'">',
-  '<meta property="og:locale" content="'+(lang==="en"?"en_US":lang==="zh-Hant"?"zh_HK":"zh_CN")+'">',
-  '<meta name="twitter:card" content="summary_large_image">',
-  '<meta name="twitter:title" content="'+escHtml(title)+'">',
-  '<meta name="twitter:description" content="'+escHtml(desc)+'">',
-  '<meta name="twitter:image" content="'+escHtml(img)+'">',
-  '<meta name="twitter:image:alt" content="'+altImg+'">',
-  '<script type="application/ld+json">'+JSON.stringify(jsonld).replace(/</g,"\\u003c")+'<\/script>'
- ].join("\n");
- let html=configure(HTML).replace("<!--SEO_META-->",meta)
-   .replace('content="index,follow"',url.pathname==="/admin"||url.pathname==="/submit"?'content="noindex,nofollow"':'content="index,follow"')
-   .replace(/<title>[^<]*<\/title>/,"<title>"+escHtml(title)+"</title>")
-   .replace(/(<meta name="description" id="metaDesc" content=")[^"]*(")/,"$1"+escHtml(desc)+"$2")
+ if(sitemapPage)return new Response(request.method==="HEAD"?null:sitemap(site,previewOrigin,objects),{
+   headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"public, max-age=300, s-maxage=600"}
+ });
+ const object=oid?objects.find(x=>String(x.id)===oid):null;
+ if((oid&&!object)||(category&&!catalogCategories(objects).includes(category)))return notFound();
+ const page=galleryPage({site,previewOrigin,lang,objects,object,category,indexable});
+ const path=adminPage||submitPage?url.pathname:page.path;
+ const languageLinks=Object.entries({en:"EN","zh-Hant":"繁體","zh-Hans":"簡體"}).map(([language,label])=>
+   '<a data-lang="'+language+'" href="'+escHtml(localizedPath(path,language))+'"'+(language===lang?' class="active" aria-current="true"':'')+'>'+label+'</a>').join("");
+ const bodyClass=adminPage?' class="admin-page"':"";
+ const html=configure(HTML)
+   .replace("<!--SEO_META-->",()=>page.meta)
+   .replace('content="index,follow,max-image-preview:large,max-snippet:-1"',indexable?'content="index,follow,max-image-preview:large,max-snippet:-1"':'content="noindex,nofollow"')
+   .replace(/<title>[^<]*<\/title>/,()=>"<title>"+escHtml(page.title)+"</title>")
+   .replace(/(<meta name="description" id="metaDesc" content=")[^"]*(")/,(_,left,right)=>left+escHtml(page.desc)+right)
    .replace('<html lang="en">','<html lang="'+lang+'">')
-   .replace("</style></head><body>","</style></head><body"+(url.pathname==="/admin"?' class="admin-page"':"")+">");
- const isAdminPage=url.pathname==="/admin";
- if(!isAdminPage&&url.pathname!=="/submit"&&objects.length){
-   const hero=obj?{a:lang==="en"?obj.name:(obj.title_zh||obj.name),b:lang==="en"?"3D model":lang==="zh-Hant"?"3D 模型":"3D 模型",sub:desc}
-     :lang==="zh-Hant"?{a:"搵你要嘅",b:"3D 資產",sub:SEO[lang].desc}
-     :lang==="zh-Hans"?{a:"找到你想要的",b:"3D 资产",sub:SEO[lang].desc}
-     :{a:"Find the 3D asset",b:"you want.",sub:SEO[lang].desc};
-   const browseLabel=lang==="en"?"Browse all "+objects.length+" Hong Kong 3D assets":lang==="zh-Hant"?"瀏覽全部 "+objects.length+" 件香港 3D 資產":"浏览全部 "+objects.length+" 件香港 3D 资产";
-   const browse='<section style="max-width:1100px;margin:auto;padding:0 24px 40px"><details><summary style="cursor:pointer;font-weight:700;color:#2563eb">'+escHtml(browseLabel)+'</summary><nav aria-label="'+escHtml(browseLabel)+'" style="columns:3 220px;column-gap:28px;margin-top:14px;font-size:14px;line-height:2">'
-     +objects.map(o=>'<a style="display:block;color:#334155;text-decoration:none" href="/?object='+o.id+'&lang='+lang+'">'+escHtml(lang==="en"?o.name:(o.title_zh||o.name))+'</a>').join("")
-     +'</nav><p style="font-size:14px"><a href="/metro-sim?play=1&v=metro4">地鐵模擬器 Metro Simulator</a> · <a href="/temple">天后廟求籤 Tin Hau Temple fortune</a> · <a href="/connect">Connect your AI agent</a> · <a href="/api-docs">API</a></p></details></section>';
-   html=html.replace('<span id="h1a"></span>','<span id="h1a">'+escHtml(hero.a)+'</span>')
-     .replace('<span class="blue" id="h1b"></span>','<span class="blue" id="h1b">'+escHtml(hero.b)+'</span>')
-     .replace('<p class="sub" id="sub"></p>','<p class="sub" id="sub">'+escHtml(hero.sub)+'</p>')
-     .replace('<footer id="footer"></footer>',browse+'<footer id="footer"></footer>');
- }
- return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":isAdminPage||url.pathname==="/submit"?"no-store":"public, max-age=60, s-maxage=600, stale-while-revalidate=86400",...(isAdminPage?{"X-Robots-Tag":"noindex, nofollow"}:{})}});
+   .replace("</style></head><body>","</style></head><body"+bodyClass+">")
+   .replace("/*PAGE_DATA*/null",()=>scriptValue({site,path,object:object?.id,category,name:page.name}))
+   .replace("<!--LANGUAGE_LINKS-->",()=>languageLinks)
+   .replace("<!--HEADING-->",()=>escHtml(page.heading))
+   .replace('<p class="sub" id="sub"></p>',()=>'<p class="sub" id="sub">'+escHtml(page.description)+'</p>')
+   .replace(">Hong Kong 3D assets</h2>",()=>">"+escHtml(page.galleryHeading)+"</h2>")
+   .replace("<!--BREADCRUMBS-->",()=>page.trail)
+   .replace("<!--ASSET_DETAIL-->",()=>page.detail)
+   .replace("<!--CATEGORIES-->",()=>page.cats)
+   .replace("<!--CARDS-->",()=>page.grid);
+ return new Response(request.method==="HEAD"?null:html,{headers:{"Content-Type":"text/html; charset=utf-8",
+   "Cache-Control":indexable?"public, max-age=60, s-maxage=300, stale-while-revalidate=600":"no-store",
+   ...(indexable?{}:{"X-Robots-Tag":"noindex, nofollow"})}});
 } };
