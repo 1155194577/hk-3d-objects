@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 const origin = new URL(process.env.HK3D_BASE_URL || "https://hk3d.johnny-co.tech").origin;
 const canonical = process.env.HK3D_CANONICAL_ORIGIN || origin;
 const admin = process.env.HK3D_ADMIN_TOKEN;
+const playwright = process.env.HK3D_PLAYWRIGHT_MODULE;
 const linkedId = process.env.HK3D_LINKED_OBJECT_ID;
 const api = "/api/v1";
 const missing = 9007199254740991;
@@ -233,7 +234,95 @@ function fixtureGlb() {
 }
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1kAAAAASUVORK5CYII=", "base64");
 
-test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { skip: !admin && "Set HK3D_ADMIN_TOKEN to run write and browser checks" }, async t => {
+const sourceSpec = { version: 2, name: "Fixture", parts: [{ type: "box", name: "<test box>" }] };
+
+test("browser model code panel, clipboard and locales", { skip: !playwright && "Set HK3D_PLAYWRIGHT_MODULE to exercise the browser", timeout: 90_000 }, async () => {
+  const { objects } = await data("/api/objects", 200);
+  const model = objects.find(x => !x.source_spec && /\.glb(?:[?#]|$)/i.test(x.model_url));
+  assert.ok(model, "Expected a public non-parametric GLB to test");
+  const modelUrl = new URL(model.model_url, origin).href;
+  const { chromium } = await import(playwright);
+  const browser = await chromium.launch({
+    executablePath: process.env.HK3D_CHROME || undefined,
+    args: process.env.HK3D_CHROME_RESOLVER_RULES ? ["--host-resolver-rules=" + process.env.HK3D_CHROME_RESOLVER_RULES] : [],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] });
+    const dialog = page.getByRole("dialog", { name: "Show code" });
+    const card = page.locator('#grid .card[data-object-id="' + model.id + '"]');
+    const code = dialog.locator("pre code");
+    const copy = dialog.getByRole("button", { name: "Copy", exact: true });
+    const copied = dialog.getByRole("status").filter({ hasText: "Copied!" });
+    await page.goto(origin + "/?lang=en", { waitUntil: "domcontentloaded" });
+    assert.equal(await card.locator("h3 a").getAttribute("href"), "/objects/" + model.id);
+    await card.getByRole("button", { name: "Show code" }).click();
+    await dialog.waitFor();
+    assert.equal(new URL(page.url()).searchParams.has("object"), false);
+    assert.equal(await page.locator("#grid .card button[aria-haspopup=dialog]").count(), objects.length);
+    assert.equal(await dialog.getByRole("tab").count(), 4);
+    assert.equal(await dialog.getByRole("tab", { name: "HTML <model-viewer>" }).getAttribute("aria-selected"), "true");
+    for (const [tab, expects] of [
+      ["HTML <model-viewer>", ["<model-viewer", "autoplay></model-viewer>"]],
+      ["Three.js GLTFLoader", ["GLTFLoader", "new THREE.AnimationMixer(model)", "clipAction(animations[0]).play()", "mixer.update(clock.getDelta())"]],
+      ["React Three Fiber", ["useGLTF", "useAnimations(animations, scene)", "actions[names[0]]", "action.reset().play()"]],
+      ["Direct GLB URL", [modelUrl]],
+    ]) {
+      await dialog.getByRole("tab", { name: tab, exact: true }).click();
+      const snippet = await code.textContent();
+      for (const expected of expects) assert.ok(snippet.includes(expected), `${tab} is missing ${expected}`);
+      assert.ok(snippet.includes(tab.startsWith("HTML") ? modelUrl.replaceAll("&", "&amp;") : modelUrl));
+      assert.equal(await dialog.getByRole("status").textContent(), "");
+      await copy.click();
+      await copied.waitFor();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), snippet);
+    }
+    assert.equal(await code.textContent(), modelUrl);
+    await dialog.getByRole("tab", { name: "Direct GLB URL" }).press("Home");
+    assert.equal(await dialog.getByRole("tab", { name: "HTML <model-viewer>" }).getAttribute("aria-selected"), "true");
+    await copy.click();
+    await copied.waitFor();
+    const screenshotDir = new URL("../artifacts/", import.meta.url);
+    await mkdir(screenshotDir, { recursive: true });
+    await page.screenshot({ path: new URL("show-code.png", screenshotDir).pathname });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), "Show code");
+
+    for (const [locale, label, copyLabel] of [
+      ["zh-Hant", "顯示程式碼", "複製"],
+      ["zh-Hans", "显示代码", "复制"],
+    ]) {
+      await page.locator('#langswitch [data-lang="' + locale + '"]').click();
+      await card.getByRole("button", { name: label, exact: true }).click();
+      assert.equal(await card.locator("h3 a").getAttribute("href"), "/objects/" + model.id + "?lang=" + locale);
+      const localized = page.getByRole("dialog", { name: label });
+      await localized.getByRole("button", { name: copyLabel, exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+    }
+
+    await page.route(origin + "/api/objects", route => route.fulfill({
+      json: { objects: [{ ...model, source_spec: JSON.stringify(sourceSpec) }] },
+    }));
+    await page.goto(origin + "/?lang=en&object=" + model.id, { waitUntil: "domcontentloaded" });
+    await page.locator("#box").getByRole("button", { name: "Show code", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Parametric JSON" }).click();
+    assert.deepEqual(JSON.parse(await code.textContent()), sourceSpec);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator.clipboard, "writeText", { value: () => Promise.reject(new Error("Clipboard API unavailable")) });
+    });
+    await copy.click();
+    await copied.waitFor();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), await code.textContent());
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).pathname, "/objects/" + model.id);
+    assert.equal(new URL(page.url()).hash, "#preview");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { skip: !admin && "Set HK3D_ADMIN_TOKEN to run write checks" }, async t => {
   const ids = { objects: new Set(), submissions: new Set(), comments: new Set() };
   const authed = (method, json) => ({ method, json, token: admin });
   t.after(async () => {
@@ -291,6 +380,9 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
   form.set("model", file(model, "model/gltf-binary"), "fixture.glb");
   form.set("preview", file(png, "image/png"), "fixture.png");
+  form.set("source_spec", "[]");
+  assert.match((await data(api + "/submissions", 400, { method: "POST", body: form })).error, /source_spec/);
+  form.set("source_spec", JSON.stringify(sourceSpec));
   const pending = await data(api + "/submissions", 201, { method: "POST", body: form });
   ids.submissions.add(pending.id);
   const queue = api + "/submissions/" + pending.id;
@@ -315,6 +407,7 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   const approvedQueue = await data(api + "/submissions?status=approved", 200, { token: admin });
   assert.equal(approvedQueue.submissions.find(x => x.id === pending.id).object_id, approved.object_id);
   assert.equal(approved.model_url, canonical + modelPath);
+  assert.deepEqual(JSON.parse((await data(api + "/objects/" + approved.object_id, 200)).source_spec), sourceSpec);
   await request(queue + "/approve", 409, post({}, admin));
   const head = await request(modelPath, 200, { method: "HEAD" });
   assert.equal(Number(head.headers.get("content-length")), model.length);
@@ -339,7 +432,15 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
 
   const replacement = new FormData();
   replacement.set("model", file(model, "model/gltf-binary"), "new.glb");
+  assert.deepEqual(JSON.parse((await data(path, 200, authed("PATCH", { source_spec: sourceSpec }))).object.source_spec), sourceSpec);
+  const unchanged = (await data(path, 200, authed("PUT", { model_url: created.model_url }))).object;
+  assert.deepEqual(JSON.parse(unchanged.source_spec), sourceSpec);
+  const changedUrl = "https://example.org/replacement.glb";
+  assert.equal((await data(path, 200, authed("PATCH", { model_url: changedUrl }))).object.source_spec, null);
+  const withReplacement = (await data(path, 200, authed("PATCH", { model_url: created.model_url, source_spec: sourceSpec }))).object;
+  assert.deepEqual(JSON.parse(withReplacement.source_spec), sourceSpec);
   const updated = (await data(path + "/files", 200, { method: "POST", token: admin, body: replacement })).object;
+  assert.equal(updated.source_spec, null);
   assert.deepEqual(Buffer.from(await (await request(new URL(updated.model_url).pathname, 200)).arrayBuffer()), model);
   const mcp = await tool("upload_submission", { ...fields, name: name + " MCP", glb_base64: model.toString("base64") });
   ids.submissions.add(mcp.submission_id);
@@ -349,8 +450,8 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   for (const action of ["approve", "reject"]) await request(api + `/admin/members/${missing}/${action}`, 404, post({}, admin));
   assert.ok(Array.isArray((await data(api + "/admin/attribution", 200, { token: admin })).rows));
 
-  await t.test("browser gallery, language, search and submit form", { skip: !process.env.HK3D_PLAYWRIGHT_MODULE && "Set HK3D_PLAYWRIGHT_MODULE to the Playwright module path" }, async () => {
-    const { chromium } = await import(process.env.HK3D_PLAYWRIGHT_MODULE);
+  await t.test("browser gallery, language, search and submit form", { skip: !playwright && "Set HK3D_PLAYWRIGHT_MODULE to the Playwright module path" }, async () => {
+    const { chromium } = await import(playwright);
     const chrome = await chromium.launch({
       executablePath: process.env.HK3D_CHROME || undefined,
       args: process.env.HK3D_CHROME_RESOLVER_RULES ? ["--host-resolver-rules=" + process.env.HK3D_CHROME_RESOLVER_RULES] : [],
@@ -375,6 +476,29 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
       await page.screenshot({ path: new URL("search.png", screenshotDir).pathname });
       await page.locator("#submitOpen").click();
       await page.locator("#submitForm").waitFor();
+      for (const label of ["Name (English) *", "Name (Chinese) *", "Author *"]) {
+        const input = page.locator("#submitForm").getByRole("textbox", { name: label, exact: true });
+        await input.fill(label);
+        assert.equal(await input.inputValue(), label);
+      }
+      for (const [locale, title, note] of [
+        ["en", "Log in to comment", "Create an account to join the Beta waitlist. You can post comments after admin approval."],
+        ["zh-Hant", "登入先可以留言", "建立帳戶加入 Beta 等候名單，管理員批准後就可以發表留言。"],
+        ["zh-Hans", "登录后才可留言", "创建账户加入 Beta 等候名单，管理员批准后即可发表留言。"],
+      ]) {
+        assert.equal((await page.goto(origin + "/?lang=" + locale + "&object=" + approved.object_id)).status(), 200);
+        await page.locator("#commentsSection").getByRole("button", { name: title, exact: true }).click();
+        const auth = page.locator("#authBox");
+        await auth.getByRole("heading", { name: title, exact: true }).waitFor();
+        await auth.getByText(note, { exact: true }).waitFor();
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("hk3d-pending-download")), null);
+        await auth.screenshot({ path: new URL("comment-login-" + locale + ".png", screenshotDir).pathname });
+      }
+      assert.equal((await page.goto(origin + "/?lang=en&object=" + approved.object_id)).status(), 200);
+      await page.getByRole("button", { name: "Download GLB", exact: true }).click();
+      const auth = page.locator("#authBox");
+      await auth.getByRole("heading", { name: "Log in to download", exact: true }).waitFor();
+      await auth.getByText("Beta waitlist: create an account to join the waitlist. Downloads unlock after admin approval.", { exact: true }).waitFor();
       if (linkedId) {
         const linked = await data(api + "/objects/" + linkedId, 200);
         assert.equal((await page.goto(origin + "/?lang=en&object=" + linkedId)).status(), 200);

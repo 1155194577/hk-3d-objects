@@ -49,7 +49,7 @@ test("renders object metadata, localized headings, breadcrumbs and thumbnails on
   assert.ok(english.includes('<meta property="og:image" content="' + site + '/previews/test.jpg?v=test&amp;size=wide">'));
   assert.ok(english.includes('<meta name="twitter:image" content="' + site + '/previews/test.jpg?v=test&amp;size=wide">'));
   assert.ok(english.includes("<p>A $&amp; &lt;/script&gt; scan of a milk tea cup.</p>"));
-  assert.doesNotMatch(english, /<script[^>]+src="https:\/\/ajax\.googleapis\.com\/ajax\/libs\/model-viewer\//);
+  assert.doesNotMatch(english.split("</head>")[0], /<script[^>]+src="https:\/\/ajax\.googleapis\.com\/ajax\/libs\/model-viewer\//);
   const [model, crumb] = graph(english);
   assert.equal(model["@type"], "3DModel");
   assert.equal(model.description, "A $& </script> scan of a milk tea cup.");
