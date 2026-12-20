@@ -94,6 +94,17 @@ const vibeSpec = {
   ],
 };
 
+test("vibe served fallback recognizes explicit decimal parameters and generated part names", async () => {
+  const html=await (await request("/vibe?lang=en",200)).text();
+  const pure=html.match(/\/\*PURE-START\*\/([\s\S]*?)\/\*PURE-END\*\//)?.[1];
+  assert.ok(pure);
+  const {localGenerate,validateSpec,applyParamEdit}=runInNewContext(pure+"\n({localGenerate,validateSpec,applyParamEdit})",{structuredClone});
+  const chest=validateSpec(localGenerate("Treasure chest")).spec;
+  const edited=applyParamEdit(chest,"lid_angle 60.5");
+  assert.equal(edited.spec.parameters.find(p=>p.key==="lid_angle").value,60.5);
+  assert.match(html,/return \/\^part-\\d\+\$\//);
+});
+
 test("vibe Workers AI fallback, sanitization and constrained visual fixes", async () => {
   const src=await readFile(new URL("../api/worker.js",import.meta.url),"utf8");
   const code=src.slice(src.indexOf("const VIBE_SHAPES"),src.indexOf("export default class"));
