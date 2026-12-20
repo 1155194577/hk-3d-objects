@@ -77,7 +77,11 @@ jobs:
           if npm view "@1155194577/hk-3d-objects-mcp@${VERSION}" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
             echo "@1155194577/hk-3d-objects-mcp@${VERSION} is already published to GitHub Packages; skipping publish."
           else
-            npm publish ./mcp --provenance=false
+            PUBLISH_ARGS=(--provenance=false)
+            if [[ "$VERSION" == *-* ]]; then
+              PUBLISH_ARGS+=(--tag next)
+            fi
+            npm publish ./mcp "${PUBLISH_ARGS[@]}"
           fi
 
       - name: Create or update GitHub Release
@@ -113,10 +117,16 @@ jobs:
             fi
             echo "Release ${TAG} already exists for ${TARGET_SHA}; skipping release asset overwrite."
           else
+            RELEASE_ARGS=(
+              --target "$TARGET_SHA"
+              --title "Hong Kong 3D Objects ${TAG}"
+              --notes-file dist/release-notes.md
+              --generate-notes
+            )
+            if [[ "$VERSION" == *-* ]]; then
+              RELEASE_ARGS+=(--prerelease)
+            fi
             gh release create "$TAG" \
               "dist/${TARBALL}" dist/SHA256SUMS.txt \
-              --target "$TARGET_SHA" \
-              --title "Hong Kong 3D Objects ${TAG}" \
-              --notes-file dist/release-notes.md \
-              --generate-notes
+              "${RELEASE_ARGS[@]}"
           fi
