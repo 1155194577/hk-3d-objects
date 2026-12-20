@@ -5,10 +5,10 @@ transport, convenience-store goods and CUHK campus buildings — with a web
 gallery, a REST API and an MCP server so AI clients can search, comment on and
 upload assets for review.
 
-- Live site: https://hk-3d-objects-web.taigu3103.workers.dev
-- API docs: https://hk-3d-objects-web.taigu3103.workers.dev/api-docs
-- OpenAPI: https://hk-3d-objects-api.taigu3103.workers.dev/openapi.json
-- MCP endpoint: `POST https://hk-3d-objects-api.taigu3103.workers.dev/mcp`
+- Live site: https://hk3d.johnny-co.tech
+- API docs: https://hk3d.johnny-co.tech/api-docs
+- OpenAPI: https://hk3d.johnny-co.tech/openapi.json
+- MCP endpoint: `POST https://hk3d.johnny-co.tech/mcp`
 
 ## Layout
 
@@ -22,9 +22,9 @@ upload assets for review.
 ## API quick start
 
 ```bash
-curl "https://hk-3d-objects-api.taigu3103.workers.dev/api/v1/objects?limit=5"
-curl "https://hk-3d-objects-api.taigu3103.workers.dev/api/v1/search?q=茶餐廳飲嘢"
-curl "https://hk-3d-objects-api.taigu3103.workers.dev/api/v1/objects/239/comments"
+curl "https://hk3d.johnny-co.tech/api/v1/objects?limit=5"
+curl "https://hk3d.johnny-co.tech/api/v1/search?q=茶餐廳飲嘢"
+curl "https://hk3d.johnny-co.tech/api/v1/objects/<id>/comments"
 ```
 
 Reads need no key. Posting comments and downloading models need a logged-in
@@ -37,7 +37,7 @@ Each asset carries its own licence field — check it before commercial use.
 Remote (Streamable HTTP):
 
 ```bash
-claude mcp add --transport http hk-3d-objects https://hk-3d-objects-api.taigu3103.workers.dev/mcp
+claude mcp add --transport http hk-3d-objects https://hk3d.johnny-co.tech/mcp
 ```
 
 Tools: `search_objects`, `natural_search`, `get_object`, `list_themes`,
@@ -46,14 +46,39 @@ See `mcp/README.md` for the local stdio version.
 
 ## Deploying your own copy
 
-Both workers run on Cloudflare Workers.
+Both workers run on Cloudflare Workers. The web worker owns the custom domain
+and forwards `/api/*`, `/openapi.json`, `/mcp`, and `/media/*` to the API
+through the `API` service binding. The API uses D1, private R2 and Workers AI.
 
-API worker bindings: D1 `DB`, R2 `BUCKET`, Workers AI `AI`.
-Secrets/vars (set with `wrangler secret put`, never commit them):
-`ADMIN_TOKEN`, `AUTHGEAR_ISSUER`, `AUTHGEAR_CLIENT_ID`, `ADMIN_EMAILS`,
-optional `AUTHGEAR_WEBHOOK_SECRET`, `RESEND_API_KEY`, `WELCOME_FROM`.
+With an authenticated Wrangler CLI:
 
-Web worker binding: service binding `API` → the API worker.
+```sh
+wrangler d1 execute hk-3d-objects --remote --file api/schema.sql --config api/wrangler.jsonc
+wrangler deploy --config api/wrangler.jsonc
+wrangler deploy --config web/wrangler.jsonc
+```
+
+Set `ADMIN_TOKEN` as a Wrangler secret on the API worker for token-based
+administration. To enable account features, configure `AUTHGEAR_ISSUER`,
+`AUTHGEAR_CLIENT_ID`, and `ADMIN_EMAILS` on **both** workers and register
+`https://hk3d.johnny-co.tech/admin` as an allowed redirect URI in Authgear.
+Without those settings, public reads and submissions work but sign-in is
+disabled. Set `AUTHGEAR_WEBHOOK_SECRET` and email credentials separately if
+welcome emails are needed. The archive includes no existing catalog or model
+bucket export; a fresh database has no catalog entries.
+
+## End-to-end tests
+
+```sh
+node --test tests/e2e.mjs
+```
+
+The suite defaults to the deployed custom domain (`HK3D_BASE_URL` overrides
+it). Set `HK3D_ADMIN_TOKEN` in the environment to run write checks against a
+deployment where temporary fixtures are allowed; the suite cleans up the
+records it creates. Set `HK3D_PLAYWRIGHT_MODULE` to the installed Playwright
+module entry point and, optionally, `HK3D_CHROME` to a system Chrome executable
+to exercise the gallery and save screenshots under `artifacts/`.
 
 ## Licence
 

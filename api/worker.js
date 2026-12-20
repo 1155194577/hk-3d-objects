@@ -61,7 +61,7 @@ function validate(obj, partial = false) {
   return null;
 }
 // Admin auth: Authgear OIDC JWT (RS256 via JWKS, email allowlist) OR legacy ADMIN_TOKEN fallback.
-// Env: AUTHGEAR_ISSUER, AUTHGEAR_CLIENT_ID, ADMIN_EMAILS (comma list, default taigu3103@gmail.com)
+// Env: AUTHGEAR_ISSUER, AUTHGEAR_CLIENT_ID, ADMIN_EMAILS (comma list)
 let _jwks=null,_jwksAt=0;
 const b64u=s=>{s=s.replace(/-/g,"+").replace(/_/g,"/");while(s.length%4)s+="=";return Uint8Array.from(atob(s),c=>c.charCodeAt(0));};
 async function verifyAuthgearJwt(token,env){
@@ -69,8 +69,9 @@ async function verifyAuthgearJwt(token,env){
     const parts=token.split("."); if(parts.length!==3) return null;
     const header=JSON.parse(new TextDecoder().decode(b64u(parts[0])));
     const payload=JSON.parse(new TextDecoder().decode(b64u(parts[1])));
-    const issuer=(env.AUTHGEAR_ISSUER||"https://glimpse-oich6w.authgear.cloud").replace(/\/$/,"");
-    const clientId=env.AUTHGEAR_CLIENT_ID||"18324f953fd630b9";
+    if(!env.AUTHGEAR_ISSUER||!env.AUTHGEAR_CLIENT_ID)return null;
+    const issuer=env.AUTHGEAR_ISSUER.replace(/\/$/,"");
+    const clientId=env.AUTHGEAR_CLIENT_ID;
     if(header.alg!=="RS256"||payload.iss!==issuer) return null;
     const aud=Array.isArray(payload.aud)?payload.aud:[payload.aud];
     // id_token aud = client ID; JWT access token aud = issuer (client_id claim identifies the app).
@@ -109,14 +110,14 @@ async function isAdmin(req, env){
   if(env.ADMIN_TOKEN&&auth===`Bearer ${env.ADMIN_TOKEN}`) return true;
   const payload=await authUser(req,env);
   if(!payload) return false;
-  const allow=(env.ADMIN_EMAILS||"taigu3103@gmail.com").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
+  const allow=adminEmails(env);
   const email=String(payload.email||"").toLowerCase();
   return !!email&&allow.includes(email);
 }
 
 
 // ---- Beta waitlist: new accounts pending until admin approves ----
-function adminEmails(env){return (env.ADMIN_EMAILS||"taigu3103@gmail.com").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);}
+function adminEmails(env){return (env.ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);}
 let _membersReady=false;
 async function ensureMembers(env){
   if(_membersReady)return;
@@ -162,7 +163,6 @@ async function recordAttribution(env,channel,campaign,destination){
     .bind(channel,campaign,destination).run();
 }
 
-const PUBLIC_R2 = "https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev";
 const MAX_GLB = 20 * 1024 * 1024;
 const MAX_IMG = 5 * 1024 * 1024;
 const CATEGORIES = ["transport","food","street","culture","buildings","convenience"];
@@ -453,8 +453,6 @@ async function addComment(env,req,objectId,user,rawBody){
   return{comment:commentView(row)};
 }
 
-const API_ORIGIN = "https://hk-3d-objects-api.taigu3103.workers.dev";
-const WEB_ORIGIN = "https://hk-3d-objects-web.taigu3103.workers.dev";
 const errResp = (description) => ({ description, content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } });
 const pageParams = [
   { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 200, default: 50 }, description: "Page size (1-200)." },
@@ -465,9 +463,7 @@ const OPENAPI = {
   info: {
     title: "Hong Kong 3D Asset Database API", version: "1.0.0",
     description: "Open read API for Hong Kong 3D assets. No API key for public reads. CORS: Access-Control-Allow-Origin: *. Fair use: please stay under ~60 requests/minute per IP and cache responses; abusive traffic may receive 429. Submissions are limited to 5/hour/IP (429). Downloads require a logged-in account (Authgear JWT as Bearer token) because of the site download policy; metadata and preview URLs are public. Each asset has its own licence field — obey it before commercial use. Legacy unversioned /api/* read routes remain available but /api/v1/* is canonical.",
-    contact: { name: "Hong Kong 3D Asset Database", url: WEB_ORIGIN + "/api-docs" },
   },
-  servers: [{ url: API_ORIGIN, description: "Production" }],
   tags: [{ name: "Objects" }, { name: "Search" }, { name: "Themes" }, { name: "Downloads" }, { name: "Submissions" }, { name: "Comments" }, { name: "Create" }],
   paths: {
     "/api/v1/objects": { get: { tags: ["Objects"], summary: "List objects (paginated)", operationId: "listObjects",
@@ -729,6 +725,7 @@ async function sendWelcomeOnce(env, sub, email, lang) {
   if (!sub || !email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
     return { sent: false, reason: "no_email" };
   const copy = WELCOME_COPY[lang] || WELCOME_COPY["zh-Hant"];
+  const text = copy.text.replaceAll("https://hk-3d-objects-web.taigu3103.workers.dev", env.SITE_ORIGIN || "https://hk3d.johnny-co.tech");
   const from = env.WELCOME_FROM || "";
   const viaBinding = !!(env.EMAIL && typeof env.EMAIL.send === "function" && from);
   const viaResend = !!(env.RESEND_API_KEY && from);
@@ -752,12 +749,12 @@ async function sendWelcomeOnce(env, sub, email, lang) {
   }
   try {
     if (viaBinding) {
-      await env.EMAIL.send({ from, to: email, subject: copy.subject, text: copy.text });
+      await env.EMAIL.send({ from, to: email, subject: copy.subject, text });
     } else {
       const r = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: [email], subject: copy.subject, text: copy.text }),
+        body: JSON.stringify({ from, to: [email], subject: copy.subject, text }),
       });
       if (!r.ok) throw new Error("resend HTTP " + r.status);
     }
@@ -967,12 +964,12 @@ async function mcpCallTool(req, env, name, args) {
   }
   return mcpErr("unknown tool: " + name);
 }
-async function handleMcp(req, env) {
+async function handleMcp(req, env, origin) {
   if (req.method === "GET")
     return json({ ok: true, service: "hk-3d-objects-mcp", transport: "streamable-http",
-      endpoint: API_ORIGIN + "/mcp", method: "POST JSON-RPC 2.0",
+      endpoint: origin + "/mcp", method: "POST JSON-RPC 2.0",
       tools: MCP_TOOLS.map((t) => t.name),
-      docs: WEB_ORIGIN + "/api-docs" });
+      docs: origin + "/api-docs" });
   if (req.method !== "POST")
     return json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "method not allowed" } },
       405, { Allow: "GET, POST, OPTIONS" });
@@ -1253,11 +1250,27 @@ async function vibeGenerate(env,prompt,spec,lang,mode){
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    const API_ORIGIN = env.SITE_ORIGIN || url.origin;
+    const WEB_ORIGIN = API_ORIGIN;
+    const PUBLIC_R2 = API_ORIGIN + "/media";
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-    if (url.pathname === "/mcp") return handleMcp(req, env);
+    if (url.pathname === "/mcp") return handleMcp(req, env, API_ORIGIN);
     const isV1 = url.pathname === "/api/v1" || url.pathname.startsWith("/api/v1/");
     const path = isV1 ? (url.pathname.replace("/api/v1", "/api") || "/api") : url.pathname;
     const isRead = req.method === "GET" || req.method === "HEAD";
+    if (url.pathname.startsWith("/media/")) {
+      if (!isRead) return json({ error: "method not allowed" }, 405, { Allow: "GET, HEAD, OPTIONS" });
+      const key = url.pathname.slice("/media/".length);
+      if (!/^(models|previews)\/[a-z0-9.-]+$/.test(key)) return json({ error: "not found" }, 404);
+      const assetUrl = PUBLIC_R2 + "/" + key;
+      const published = await env.DB.prepare("SELECT 1 FROM objects WHERE model_url=? OR thumbnail_url=? LIMIT 1").bind(assetUrl, assetUrl).first();
+      if (!published) return json({ error: "not found" }, 404);
+      const object = await (req.method === "HEAD" ? env.BUCKET.head(key) : env.BUCKET.get(key));
+      if (!object) return json({ error: "not found" }, 404);
+      const headers = new Headers({ ...CORS, "Cache-Control": PUBLIC_CACHE, "Content-Length": String(object.size), ETag: object.httpEtag });
+      object.writeHttpMetadata(headers);
+      return new Response(req.method === "HEAD" ? null : object.body, { headers });
+    }
     if (isRead && (path === "/" || path === "/api" || url.pathname === "/api/v1"))
       return json({ ok: true, service: "hk-3d-objects-api", version: "v1",
         docs: WEB_ORIGIN + "/api-docs", openapi: API_ORIGIN + "/openapi.json",
@@ -1266,7 +1279,8 @@ export default {
           members: "/api/v1/members/me (Beta waitlist status, login required)", download: "/api/v1/objects/{id}/download?format=glb (approved Beta member required)", comments: "/api/v1/objects/{id}/comments (GET public, POST login required)", mcp: "/mcp (MCP Streamable HTTP, POST JSON-RPC)" },
         cors: "*", rate_limit: "Fair use ~60 req/min/IP for reads; submissions 5/hour/IP (429)." });
     if (isRead && (url.pathname === "/openapi.json" || path === "/api/openapi.json"))
-      return json(OPENAPI, 200, { "Cache-Control": "public, max-age=3600" });
+      return json({ ...OPENAPI, info: { ...OPENAPI.info, contact: { name: OPENAPI.info.title, url: WEB_ORIGIN + "/api-docs" } },
+        servers: [{ url: API_ORIGIN, description: "Production" }] }, 200, { "Cache-Control": "public, max-age=3600" });
     if (isRead && (url.pathname === "/api-docs" || path === "/api/docs"))
       return Response.redirect(WEB_ORIGIN + "/api-docs", 302);
 

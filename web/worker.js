@@ -666,6 +666,7 @@ const AUTHGEAR_REDIRECT=location.origin+"/admin"; // only /admin is authorized i
 const ADMIN_EMAILS=["taigu3103@gmail.com"];
 function b64uBytes(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");}
 async function authgearLogin(page){
+  if(!AUTHGEAR_ISSUER||!AUTHGEAR_CLIENT_ID)return alert("Sign-in is not configured.");
   const verifier=b64uBytes(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const challenge=b64uBytes(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
   const state=b64uBytes(crypto.getRandomValues(new Uint8Array(16)).buffer);
@@ -1096,7 +1097,7 @@ const SEO={
  "zh-Hans":{title:"香港 3D 资产资料库 — 找到你想要的 3D 资产",desc:"搜索及下载香港常见物件 3D 资产：茶餐厅、便利店、交通、街道与文化，附真 GLB 模型。"}
 };
 const escHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function getObjects(env){try{const r=env&&env.API?await env.API.fetch("https://api/api/objects"):await fetch(API_BASE+"/api/objects");const d=await r.json();return d.objects||[];}catch(e){return[];}}
+async function getObjects(env){try{const r=await env.API.fetch("https://api/api/objects");const d=await r.json();return d.objects||[];}catch(e){return[];}}
 
 const LEGAL={
  en:{terms:{title:"Terms of Service",updated:"Last updated: 19 December 2026 (draft)",body:[
@@ -1151,7 +1152,7 @@ const LEGAL={
   ["6. 你的权利","你可联系本网站运营者，要求查阅、更正或删除个人资料，以及删除账户或提交。已被他人按授权下载的已公开资产无法召回。"],
   ["7. 安全与更改","我们使用访问控制及公开前审核，但没有系统绝对安全。我们可更新本政策，版本日期会随之更改。"]]}}
 };
-function legalPage(kind,lang){
+function legalPage(kind,lang,site){
  const doc=(LEGAL[lang]||LEGAL.en)[kind];
  const home=lang==="en"?"Back to assets":lang==="zh-Hant"?"返回資產":"返回资产";
  const other=kind==="terms"?"privacy":"terms";
@@ -1159,10 +1160,10 @@ function legalPage(kind,lang){
  const html='<!DOCTYPE html><html lang="'+lang+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
   +'<title>'+escHtml(doc.title)+' — Hong Kong 3D Asset Database</title>'
   +"<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='32,4 58,19 32,34 6,19' fill='%2338bdf8'/%3E%3Cpolygon points='6,19 32,34 32,60 6,45' fill='%232563eb'/%3E%3Cpolygon points='58,19 32,34 32,60 58,45' fill='%23dc2626'/%3E%3C/svg%3E\">"
-  +'<link rel="canonical" href="'+SITE+'/'+kind+'?lang='+lang+'">'
-  +'<link rel="alternate" hreflang="en" href="'+SITE+'/'+kind+'?lang=en">'
-  +'<link rel="alternate" hreflang="zh-Hant" href="'+SITE+'/'+kind+'?lang=zh-Hant">'
-  +'<link rel="alternate" hreflang="zh-Hans" href="'+SITE+'/'+kind+'?lang=zh-Hans">'
+  +'<link rel="canonical" href="'+site+'/'+kind+'?lang='+lang+'">'
+  +'<link rel="alternate" hreflang="en" href="'+site+'/'+kind+'?lang=en">'
+  +'<link rel="alternate" hreflang="zh-Hant" href="'+site+'/'+kind+'?lang=zh-Hant">'
+  +'<link rel="alternate" hreflang="zh-Hans" href="'+site+'/'+kind+'?lang=zh-Hans">'
   +'<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang HK","PingFang SC","Microsoft JhengHei","Microsoft YaHei",sans-serif;background:#fbfcfe;color:#0b1220}.legalpage{max-width:820px;margin:auto;padding:36px 24px 64px;line-height:1.75}.legalpage h1{font-size:40px;letter-spacing:-.02em}.legalpage h2{margin-top:30px;font-size:21px}.legalpage p{color:#334155}a{color:#2563eb}.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}</style></head><body>'
   +'<main class="legalpage"><div class="top"><a href="/?lang='+lang+'">← '+escHtml(home)+'</a><span><a href="/'+kind+'?lang=en">EN</a> · <a href="/'+kind+'?lang=zh-Hant">繁體</a> · <a href="/'+kind+'?lang=zh-Hans">簡體</a></span></div>'
   +'<h1>'+escHtml(doc.title)+'</h1><p>'+escHtml(doc.updated)+'</p>'
@@ -2293,6 +2294,7 @@ function showGate(){
 function b64uBytes(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");}
 async function gateLogin(page){
   if(!$("gateAgree").checked)return;
+  if(!AUTHGEAR_ISSUER||!AUTHGEAR_CLIENT_ID)return alert("Sign-in is not configured.");
   try{localStorage.setItem("hk3d-consent",JSON.stringify({version:CONSENT_VERSION,terms:true,privacy:true,agreed_at:new Date().toISOString(),lang}));}catch(e){}
   const verifier=b64uBytes(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const challenge=b64uBytes(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
@@ -3472,6 +3474,17 @@ window.__metroSim={scene,camera,player,npcs,addScore,version:"metro-sim-v3-kenne
 const GO_CHANNELS=["rednote","threads","youtube","x","bilibili","instagram","facebook","whatsapp","telegram","reddit","tiktok","douyin","wechat","linkedin","producthunt","indiehackers","hackernews","direct"];
 export default { async fetch(request,env,ctx){
  const url=new URL(request.url);
+ const site=env.SITE_ORIGIN||url.origin;
+ const scriptValue=value=>JSON.stringify(value).replaceAll("<","\\u003c");
+ const configure=html=>html
+   .replaceAll(SITE,()=>site)
+   .replaceAll(API_BASE,()=>url.origin)
+   .replaceAll(new URL(API_BASE).host,()=>url.host)
+   .replaceAll('"https://glimpse-oich6w.authgear.cloud"',()=>scriptValue(env.AUTHGEAR_ISSUER||""))
+   .replaceAll('"18324f953fd630b9"',()=>scriptValue(env.AUTHGEAR_CLIENT_ID||""))
+   .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
+ if(url.pathname==="/api"||url.pathname.startsWith("/api/")||url.pathname==="/mcp"||
+    url.pathname==="/openapi.json"||url.pathname.startsWith("/media/"))return env.API.fetch(request);
  if(url.pathname==="/go"||url.pathname.startsWith("/go/")){
    const parts=url.pathname.split("/").filter(Boolean);
    const channel=String(parts[1]||"").toLowerCase();
@@ -3484,7 +3497,7 @@ export default { async fetch(request,env,ctx){
    else if(/^object-\d+$/.test(destRaw)){destPath="/?object="+destRaw.slice(7);destination=destRaw;}
    else if(destRaw!=="temple")return new Response("Unknown destination. Use temple, home, create, connect, submit, metro-sim or object-<id>.",{status:404,headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
    const campaign=(String(url.searchParams.get("c")||destination).toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,48))||destination;
-   const target=new URL(SITE+destPath);
+   const target=new URL(site+destPath);
    target.searchParams.set("utm_source",channel);
    target.searchParams.set("utm_medium","social");
    target.searchParams.set("utm_campaign",campaign);
@@ -3499,25 +3512,19 @@ export default { async fetch(request,env,ctx){
    if(request.method==="GET"&&!isBot){
      const log=async()=>{try{
        const init={method:"POST",headers:{"Content-Type":"application/json","X-HK3D-Internal":"go-redirect"},body:JSON.stringify({channel,campaign,destination})};
-       if(env&&env.API)await env.API.fetch("https://api/api/attribution/click",init);
-       else await fetch(API_BASE+"/api/attribution/click",init);
+       await env.API.fetch("https://api/api/attribution/click",init);
      }catch(e){}};
      if(ctx&&ctx.waitUntil)ctx.waitUntil(log());else await log();
    }
    return new Response(null,{status:302,headers:{Location:target.toString(),"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow","Referrer-Policy":"no-referrer"}});
  }
- if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /submit\nDisallow: /go/\nSitemap: "+SITE+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
- if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),SEO[url.searchParams.get("lang")]?url.searchParams.get("lang"):"en");
- if(url.pathname==="/create")return new Response(CREATE_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
- if(url.pathname==="/mtr-sim"){const u=new URL(url);u.pathname="/metro-sim";u.searchParams.set("v","metro2");return new Response(null,{status:302,headers:{Location:u.toString(),"Cache-Control":"no-store"}});} if(url.pathname==="/metro-sim")return new Response(MTR_SIM_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store, max-age=0","Pragma":"no-cache","Expires":"0"}});
- if(url.pathname==="/temple")return new Response(TEMPLE_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"}});
- if(url.pathname==="/connect")return new Response(CONNECT_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});
- if(url.pathname==="/api-docs")return new Response(API_DOCS_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});
- if(url.pathname==="/openapi.json"){
-   try{const r=env&&env.API?await env.API.fetch("https://api/openapi.json"):await fetch(API_BASE+"/openapi.json");
-     return new Response(await r.text(),{status:r.status,headers:{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":"*","Cache-Control":"public, max-age=3600"}});}
-   catch(e){return new Response(JSON.stringify({error:"openapi unavailable"}),{status:502,headers:{"Content-Type":"application/json"}});}
- }
+ if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /submit\nDisallow: /go/\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
+ if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),SEO[url.searchParams.get("lang")]?url.searchParams.get("lang"):"en",site);
+ if(url.pathname==="/create")return new Response(configure(CREATE_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
+ if(url.pathname==="/mtr-sim"){const u=new URL(url);u.pathname="/metro-sim";u.searchParams.set("v","metro2");return new Response(null,{status:302,headers:{Location:u.toString(),"Cache-Control":"no-store"}});} if(url.pathname==="/metro-sim")return new Response(configure(MTR_SIM_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store, max-age=0","Pragma":"no-cache","Expires":"0"}});
+ if(url.pathname==="/temple")return new Response(configure(TEMPLE_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"}});
+ if(url.pathname==="/connect")return new Response(configure(CONNECT_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});
+ if(url.pathname==="/api-docs")return new Response(configure(API_DOCS_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});
  const objects=await getObjects(env);
  if(url.pathname==="/sitemap.xml"){
    const lm=o=>{const d=String((o&&(o.updated_at||o.created_at))||"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)?d:null;};
@@ -3525,14 +3532,14 @@ export default { async fetch(request,env,ctx){
    const alt=base=>["en","zh-Hant","zh-Hans"].map(l=>'<xhtml:link rel="alternate" hreflang="'+l+'" href="'+escHtml(base+(base.includes("?")?"&":"?")+"lang="+l)+'"/>').join("")+'<xhtml:link rel="alternate" hreflang="x-default" href="'+escHtml(base)+'"/>';
    const entry=(loc,lastmod,alts,img)=>"<url><loc>"+escHtml(loc)+"</loc>"+(lastmod?"<lastmod>"+lastmod+"</lastmod>":"")+(alts||"")+(img?"<image:image><image:loc>"+escHtml(img)+"</image:loc></image:image>":"")+"</url>";
    const entries=[
-     entry(SITE+"/",latest,alt(SITE+"/"),OG_IMG),
-     entry(SITE+"/?lang=zh-Hant",latest,alt(SITE+"/")),
-     entry(SITE+"/?lang=zh-Hans",latest,alt(SITE+"/")),
-     entry(SITE+"/temple",latest,null,"https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/hk-temple-preview.jpg?v=batch2"),
-     entry(SITE+"/metro-sim",latest,null,"https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/hk-mtr-platform-sign-preview.jpg?v=metro1"),entry(SITE+"/api-docs",latest),entry(SITE+"/connect",latest),
-     entry(SITE+"/terms?lang=en",null,alt(SITE+"/terms")),entry(SITE+"/terms?lang=zh-Hant",null,alt(SITE+"/terms")),entry(SITE+"/terms?lang=zh-Hans",null,alt(SITE+"/terms")),
-     entry(SITE+"/privacy?lang=en",null,alt(SITE+"/privacy")),entry(SITE+"/privacy?lang=zh-Hant",null,alt(SITE+"/privacy")),entry(SITE+"/privacy?lang=zh-Hans",null,alt(SITE+"/privacy")),
-     ...objects.flatMap(o=>{const base=SITE+"/?object="+o.id;return [entry(base,lm(o),alt(base),o.thumbnail_url),entry(base+"&lang=zh-Hant",lm(o),alt(base),o.thumbnail_url),entry(base+"&lang=zh-Hans",lm(o),alt(base),o.thumbnail_url)];})
+     entry(site+"/",latest,alt(site+"/"),OG_IMG),
+     entry(site+"/?lang=zh-Hant",latest,alt(site+"/")),
+     entry(site+"/?lang=zh-Hans",latest,alt(site+"/")),
+     entry(site+"/temple",latest,null,"https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/hk-temple-preview.jpg?v=batch2"),
+     entry(site+"/metro-sim",latest,null,"https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev/previews/hk-mtr-platform-sign-preview.jpg?v=metro1"),entry(site+"/api-docs",latest),entry(site+"/connect",latest),
+     entry(site+"/terms?lang=en",null,alt(site+"/terms")),entry(site+"/terms?lang=zh-Hant",null,alt(site+"/terms")),entry(site+"/terms?lang=zh-Hans",null,alt(site+"/terms")),
+     entry(site+"/privacy?lang=en",null,alt(site+"/privacy")),entry(site+"/privacy?lang=zh-Hant",null,alt(site+"/privacy")),entry(site+"/privacy?lang=zh-Hans",null,alt(site+"/privacy")),
+     ...objects.flatMap(o=>{const base=site+"/?object="+o.id;return [entry(base,lm(o),alt(base),o.thumbnail_url),entry(base+"&lang=zh-Hant",lm(o),alt(base),o.thumbnail_url),entry(base+"&lang=zh-Hans",lm(o),alt(base),o.thumbnail_url)];})
    ];
    const xml='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'+entries.join("\n")+"\n</urlset>\n";
    return new Response(xml,{headers:{"Content-Type":"application/xml; charset=utf-8","Cache-Control":"public, max-age=3600, s-maxage=3600"}});
@@ -3543,25 +3550,25 @@ export default { async fetch(request,env,ctx){
  const obj=oid?objects.find(o=>String(o.id)===oid):null;
  if(oid&&!obj&&objects.length)return new Response('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>Asset not found — Hong Kong 3D Asset Database</title></head><body style="font-family:system-ui;padding:48px 24px;max-width:720px;margin:auto"><h1>Asset not found</h1><p>This 3D asset does not exist or was removed.</p><p><a href="/">Browse all Hong Kong 3D assets</a> · <a href="/temple">Tin Hau Temple fortune</a></p></body></html>',{status:404,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=300","X-Robots-Tag":"noindex, nofollow"}});
  let title=SEO[lang].title,desc=SEO[lang].desc,img=OG_IMG;
- let canonical=SITE+"/?lang="+lang;
+ let canonical=site+"/?lang="+lang;
  if(obj){
    const name=lang==="en"?obj.name:(obj.title_zh||obj.name);
    title=name+" — "+(lang==="en"?"Hong Kong 3D Asset Database":lang==="zh-Hant"?"香港 3D 資產資料庫":"香港 3D 资产资料库");
    desc=({33:"Real Object Capture scan of a cha chaan teng milk tea cup, cleaned and downloadable as GLB and USDZ.",34:"Stylised 3D reconstruction of a Hong Kong Fire Services rescue truck F2541 from 6 photos."}[obj.id]||obj.description||desc).slice(0,300);
    img=obj.thumbnail_url||OG_IMG;
-   canonical=SITE+"/?object="+obj.id+"&lang="+lang;
+   canonical=site+"/?object="+obj.id+"&lang="+lang;
  }
  const altImg=obj?escHtml(lang==="en"?obj.name:(obj.title_zh||obj.name)):"Black & White milk tea cup 3D scan";
  const jsonld=obj?{"@context":"https://schema.org","@graph":[
-   {"@type":"3DModel",name:lang==="en"?obj.name:(obj.title_zh||obj.name),alternateName:obj.name,description:desc,image:img,url:canonical,encodingFormat:"model/gltf-binary",inLanguage:lang,keywords:[obj.category,...String(obj.themes||"").split(",").filter(Boolean),...String(obj.tags||"").split(",").map(x=>x.trim()).filter(Boolean)].join(", "),creator:obj.author?{"@type":"Person",name:obj.author}:undefined,dateModified:String(obj.updated_at||"").slice(0,10)||undefined,isPartOf:{"@type":"CollectionPage",name:"Hong Kong 3D Asset Database",url:SITE+"/"}},
-   {"@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"Hong Kong 3D Asset Database",item:SITE+"/"},{"@type":"ListItem",position:2,name:obj.category||"assets",item:SITE+"/?lang="+lang},{"@type":"ListItem",position:3,name:lang==="en"?obj.name:(obj.title_zh||obj.name),item:canonical}]}]}
-  :{"@context":"https://schema.org","@graph":[{"@type":"WebSite",name:"Hong Kong 3D Asset Database",alternateName:"香港 3D 資產資料庫",url:SITE+"/",inLanguage:["en","zh-Hant","zh-Hans"],publisher:{"@type":"Organization",name:"Hong Kong 3D Asset Database",url:SITE+"/",email:"taigu3103@gmail.com"}},{"@type":"CollectionPage",name:SEO[lang].title,description:SEO[lang].desc,url:canonical,inLanguage:lang,mainEntity:{"@type":"ItemList",name:"Hong Kong 3D assets",numberOfItems:objects.length,itemListElement:objects.map((o,i)=>({"@type":"ListItem",position:i+1,url:SITE+"/?object="+o.id,name:o.name}))}}]};
+   {"@type":"3DModel",name:lang==="en"?obj.name:(obj.title_zh||obj.name),alternateName:obj.name,description:desc,image:img,url:canonical,encodingFormat:"model/gltf-binary",inLanguage:lang,keywords:[obj.category,...String(obj.themes||"").split(",").filter(Boolean),...String(obj.tags||"").split(",").map(x=>x.trim()).filter(Boolean)].join(", "),creator:obj.author?{"@type":"Person",name:obj.author}:undefined,dateModified:String(obj.updated_at||"").slice(0,10)||undefined,isPartOf:{"@type":"CollectionPage",name:"Hong Kong 3D Asset Database",url:site+"/"}},
+   {"@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:"Hong Kong 3D Asset Database",item:site+"/"},{"@type":"ListItem",position:2,name:obj.category||"assets",item:site+"/?lang="+lang},{"@type":"ListItem",position:3,name:lang==="en"?obj.name:(obj.title_zh||obj.name),item:canonical}]}]}
+  :{"@context":"https://schema.org","@graph":[{"@type":"WebSite",name:"Hong Kong 3D Asset Database",alternateName:"香港 3D 資產資料庫",url:site+"/",inLanguage:["en","zh-Hant","zh-Hans"],publisher:{"@type":"Organization",name:"Hong Kong 3D Asset Database",url:site+"/",email:"taigu3103@gmail.com"}},{"@type":"CollectionPage",name:SEO[lang].title,description:SEO[lang].desc,url:canonical,inLanguage:lang,mainEntity:{"@type":"ItemList",name:"Hong Kong 3D assets",numberOfItems:objects.length,itemListElement:objects.map((o,i)=>({"@type":"ListItem",position:i+1,url:site+"/?object="+o.id,name:o.name}))}}]};
  const meta=[
   '<link rel="canonical" href="'+canonical+'">',
-  '<link rel="alternate" hreflang="en" href="'+SITE+'/?'+(obj?"object="+obj.id+"&":"")+'lang=en">',
-  '<link rel="alternate" hreflang="zh-Hant" href="'+SITE+'/?'+(obj?"object="+obj.id+"&":"")+'lang=zh-Hant">',
-  '<link rel="alternate" hreflang="zh-Hans" href="'+SITE+'/?'+(obj?"object="+obj.id+"&":"")+'lang=zh-Hans">',
-  '<link rel="alternate" hreflang="x-default" href="'+SITE+'/'+(obj?"?object="+obj.id:"")+'">',
+  '<link rel="alternate" hreflang="en" href="'+site+'/?'+(obj?"object="+obj.id+"&":"")+'lang=en">',
+  '<link rel="alternate" hreflang="zh-Hant" href="'+site+'/?'+(obj?"object="+obj.id+"&":"")+'lang=zh-Hant">',
+  '<link rel="alternate" hreflang="zh-Hans" href="'+site+'/?'+(obj?"object="+obj.id+"&":"")+'lang=zh-Hans">',
+  '<link rel="alternate" hreflang="x-default" href="'+site+'/'+(obj?"?object="+obj.id:"")+'">',
   '<meta property="og:type" content="website">',
   '<meta property="og:site_name" content="Hong Kong 3D Asset Database">',
   '<meta property="og:title" content="'+escHtml(title)+'">',
@@ -3577,7 +3584,7 @@ export default { async fetch(request,env,ctx){
   '<meta name="twitter:image:alt" content="'+altImg+'">',
   '<script type="application/ld+json">'+JSON.stringify(jsonld).replace(/</g,"\\u003c")+'<\/script>'
  ].join("\n");
- let html=HTML.replace("<!--SEO_META-->",meta)
+ let html=configure(HTML).replace("<!--SEO_META-->",meta)
    .replace('content="index,follow"',url.pathname==="/admin"||url.pathname==="/submit"?'content="noindex,nofollow"':'content="index,follow"')
    .replace(/<title>[^<]*<\/title>/,"<title>"+escHtml(title)+"</title>")
    .replace(/(<meta name="description" id="metaDesc" content=")[^"]*(")/,"$1"+escHtml(desc)+"$2")
@@ -3600,4 +3607,3 @@ export default { async fetch(request,env,ctx){
  }
  return new Response(html,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":isAdminPage||url.pathname==="/submit"?"no-store":"public, max-age=60, s-maxage=600, stale-while-revalidate=86400",...(isAdminPage?{"X-Robots-Tag":"noindex, nofollow"}:{})}});
 } };
-

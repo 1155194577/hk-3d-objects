@@ -2,8 +2,8 @@
 
 俾 AI（Claude、Cursor 等）直接搜尋香港 3D 資產資料庫，同上載 GLB 模型入審核隊列。
 
-- 網站：https://hk-3d-objects-web.taigu3103.workers.dev
-- API 文件：https://hk-3d-objects-web.taigu3103.workers.dev/api-docs
+- 網站：https://hk3d.johnny-co.tech
+- API 文件：https://hk3d.johnny-co.tech/api-docs
 
 ## Tools
 
@@ -25,13 +25,13 @@ category 只可揀：`transport`、`food`、`street`、`culture`、`buildings`�
 Streamable HTTP endpoint：
 
 ```
-https://hk-3d-objects-api.taigu3103.workers.dev/mcp
+https://hk3d.johnny-co.tech/mcp
 ```
 
 Claude Code：
 
 ```bash
-claude mcp add --transport http hk-3d-objects https://hk-3d-objects-api.taigu3103.workers.dev/mcp
+claude mcp add --transport http hk-3d-objects https://hk3d.johnny-co.tech/mcp
 ```
 
 Cursor（`.cursor/mcp.json`）：
@@ -40,7 +40,7 @@ Cursor（`.cursor/mcp.json`）：
 {
   "mcpServers": {
     "hk-3d-objects": {
-      "url": "https://hk-3d-objects-api.taigu3103.workers.dev/mcp"
+      "url": "https://hk3d.johnny-co.tech/mcp"
     }
   }
 }
@@ -87,7 +87,7 @@ Cursor（`.cursor/mcp.json`）：
 ## 試吓
 
 ```bash
-curl -s https://hk-3d-objects-api.taigu3103.workers.dev/mcp \
+curl -s https://hk3d.johnny-co.tech/mcp \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```

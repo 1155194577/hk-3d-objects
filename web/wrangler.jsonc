@@ -1,0 +1,17 @@
+{
+  "name": "hk-3d-objects-web",
+  "account_id": "9174824ca8823e7be0176079b0ea4221",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-20",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SITE_ORIGIN": "https://hk3d.johnny-co.tech"
+  },
+  "routes": [
+    { "pattern": "hk3d.johnny-co.tech", "custom_domain": true }
+  ],
+  "services": [
+    { "binding": "API", "service": "hk-3d-objects-api" }
+  ]
+}

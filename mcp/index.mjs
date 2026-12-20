@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 
-const API = (process.env.HK3D_API_BASE || "https://hk-3d-objects-api.taigu3103.workers.dev").replace(/\/$/, "");
+const API = (process.env.HK3D_API_BASE || "https://hk3d.johnny-co.tech").replace(/\/$/, "");
 const CATEGORIES = ["transport","food","street","culture","buildings","convenience"];
 const LICENCES = ["CC0","CC BY 4.0","CC BY-SA 4.0","CC BY-NC 4.0",
   "own scan, check before commercial use","other, check before commercial use"];
