@@ -2406,6 +2406,7 @@ async function gateLogin(page){
   sessionStorage.setItem("hk3d-pkce-state",state);
   sessionStorage.setItem("hk3d-auth-return",ret);
   const q=new URLSearchParams({response_type:"code",client_id:AUTHGEAR_CLIENT_ID,redirect_uri:redirect,scope:"openid profile email",code_challenge:challenge,code_challenge_method:"S256",state,x_page:page});
+  rememberStudioDraft(ret);
   location.href=AUTHGEAR_ISSUER+"/oauth2/authorize?"+q.toString();
 }
 $("gateLogin").addEventListener("click",()=>gateLogin("login"));
@@ -2432,9 +2433,53 @@ const materialNames = {
 const MAX_PASSES = 2;
 let currentSpec=null, selectedId=null, busy=false, premise="", source="preset";
 const past=[], future=[];
+const STUDIO_DRAFT_KEY="hk3d-vibe-signin-draft";
+const DRAFT_STORAGE=["sessionStorage","localStorage"];
 
 function snapshot(){
   return {spec:structuredClone(currentSpec),selectedId,premise,source};
+}
+function rememberStudioDraft(ret){
+  const draft={ret,savedAt:Date.now(),current:snapshot(),prompt:$("prompt").value,mode:$("mode").value};
+  const full=JSON.stringify({...draft,past,future});
+  for(const kind of DRAFT_STORAGE){
+    try{globalThis[kind].setItem(STUDIO_DRAFT_KEY,full);}
+    catch(e){
+      try{globalThis[kind].setItem(STUDIO_DRAFT_KEY,JSON.stringify(draft));}catch(e){}
+    }
+  }
+}
+function readStudioDraft(){
+  if(!authToken()) return null;
+  const ret=location.pathname+location.search;
+  const readState=state=>{
+    const result=validateSpec(state?.spec);
+    if(!result.ok) return null;
+    const {spec}=result;
+    return {spec,selectedId:spec.parts.some(p=>p.id===state.selectedId)?state.selectedId:null,
+      premise:typeof state.premise==="string"?state.premise.slice(0,300):"",source:state.source==="draft"?"draft":"preset"};
+  };
+  for(const kind of DRAFT_STORAGE){
+    try{
+      const draft=JSON.parse(globalThis[kind].getItem(STUDIO_DRAFT_KEY));
+      if(!draft) continue;
+      if(!Number.isFinite(draft.savedAt) || Date.now()-draft.savedAt>86400000){
+        globalThis[kind].removeItem(STUDIO_DRAFT_KEY);
+        continue;
+      }
+      if(draft.ret!==ret) continue;
+      const state=readState(draft.current);
+      if(!state) continue;
+      for(const [items,history] of [[draft.past,past],[draft.future,future]]){
+        if(Array.isArray(items)) history.push(...items.slice(-40).map(readState).filter(Boolean));
+      }
+      for(const storage of DRAFT_STORAGE){
+        try{globalThis[storage].removeItem(STUDIO_DRAFT_KEY);}catch(e){}
+      }
+      return {state,prompt:typeof draft.prompt==="string"?draft.prompt.slice(0,300):"",mode:draft.mode==="edit"?"edit":"create"};
+    }catch(e){}
+  }
+  return null;
 }
 function restore(state,preserveCamera){
   ({spec:currentSpec,selectedId,premise,source}=state);
@@ -2743,10 +2788,18 @@ for(const button of document.querySelectorAll("#langswitch button")){
     applyLang();
   };
 }
-premise=t().examples[0];
-currentSpec=validateSpec(localGenerate(premise)).spec;
-renderSpec(currentSpec);
+const savedDraft=readStudioDraft();
+if(savedDraft) restore(savedDraft.state,false);
+else{
+  premise=t().examples[0];
+  currentSpec=validateSpec(localGenerate(premise)).spec;
+  renderSpec(currentSpec);
+}
 applyLang();
+if(savedDraft){
+  $("prompt").value=savedDraft.prompt;
+  $("mode").value=savedDraft.mode;
+}
 <\/script>
 </body>
 </html>

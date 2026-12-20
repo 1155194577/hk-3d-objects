@@ -188,7 +188,15 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
     const page=await chrome.newPage({viewport:{width:1440,height:960}});
     const errors=[];
     page.on("pageerror",err=>errors.push(err.message));
-    assert.equal((await page.goto(origin+"/vibe?lang=en")).status(),200);
+    const studioUrl=origin+"/vibe?lang=en";
+    await page.route(studioUrl,async route=>{
+      const response=await route.fetch();
+      const html=(await response.text())
+        .replace(/const AUTHGEAR_ISSUER=[^;]+;/,"const AUTHGEAR_ISSUER="+JSON.stringify(origin+"/test-auth")+";")
+        .replace(/const AUTHGEAR_CLIENT_ID=[^;]+;/,'const AUTHGEAR_CLIENT_ID="test-client";');
+      await route.fulfill({response,body:html});
+    });
+    assert.equal((await page.goto(studioUrl)).status(),200);
     await page.locator("#view canvas").waitFor();
     await page.locator("#reviewBtn").click();
     await page.locator("#gateTitle").waitFor();
@@ -215,7 +223,28 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
     });
     assert.equal(await page.locator("#part-color").inputValue(),"#abcdef");
 
+    await page.locator("#undoBtn").click();
+    await page.locator("#prompt").fill("Keep this draft");
+    await page.locator("#mode").selectOption("edit");
+    await page.locator("#reviewBtn").click();
+    await page.locator("#gateAgree").check();
     await signInFixture(page,"e2e."+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+300})).toString("base64url")+".fixture");
+    await page.route("**/test-auth/oauth2/authorize?*",async route=>{
+      assert.equal(new URL(route.request().url()).searchParams.get("redirect_uri"),origin+"/admin");
+      await route.fulfill({status:302,headers:{Location:studioUrl}});
+    });
+    const signedIn=page.waitForNavigation();
+    await page.locator("#gateLogin").click();
+    await signedIn;
+    await page.locator("#view canvas").waitFor();
+    assert.match(await page.locator("#badge").textContent(),/Neon shop sign/);
+    assert.equal(await page.locator("#partList .part").count(),7);
+    assert.equal(await page.locator("#prompt").inputValue(),"Keep this draft");
+    assert.equal(await page.locator("#mode").inputValue(),"edit");
+    assert.equal(await page.locator("#undoBtn").isEnabled(),true);
+    await page.locator("#redoBtn").click();
+    assert.equal(await page.locator("#part-color").inputValue(),"#abcdef");
+
     const captured=[];
     let generated=0, submitted=false;
     await page.route("**/api/v1/vibe",async route=>{
@@ -245,8 +274,8 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
       assert.deepEqual(JSON.parse(data.get("source_spec")),captured[1].spec);
       await route.fulfill({json:{ok:true,id:7}});
     });
-    await page.reload();
     await page.locator("#prompt").fill("Kowloon sign");
+    await page.locator("#mode").selectOption("create");
     await page.locator("#send").click();
     await page.getByText("Model now aligned.",{exact:false}).waitFor();
     assert.equal(generated,1);
