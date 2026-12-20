@@ -96,6 +96,23 @@ test("uses unlabeled bilingual passages and retains Han names in English prose",
   assert.match(graph(hans)[0].description, /^通用地铁站职员/);
 });
 
+test("retains the only available description and required attribution in every language", async () => {
+  const copy = "Approx 3x4m footprint, 3m tall. Source: Lands Department, HKSAR Government (attribution required). Nearest building: 神學樓 Theology Building.";
+  const objects = [
+    { id: 210, name: "CUHK campus building", title_zh: "中大校園建築", description: copy },
+    { id: 211, name: "Building", description: "EN: " + copy },
+  ];
+  const environment = { API: { fetch: () => Response.json({ objects }) } };
+  for (const { id } of objects) {
+    for (const suffix of ["", "?lang=zh-Hant", "?lang=zh-Hans"]) {
+      const html = await (await request("/objects/" + id + suffix, environment)).text();
+      assert.equal(graph(html)[0].description, copy);
+      assert.ok(html.includes('<meta name="description" id="metaDesc" content="' + copy + '">'));
+      assert.ok(html.includes("<p>" + copy + "</p>"));
+    }
+  }
+});
+
 test("Authgear saves the localized preview fragment across sign-in and admin retries", async () => {
   const environment = { ...env, AUTHGEAR_ISSUER: "https://login.example", AUTHGEAR_CLIENT_ID: "fixture" };
   const html = await (await request("/objects/1?lang=zh-Hant", environment)).text();
