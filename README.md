@@ -50,12 +50,18 @@ Both workers run on Cloudflare Workers. The web worker owns the custom domain
 and forwards `/api/*`, `/openapi.json`, `/mcp`, and `/media/*` to the API
 through the `API` service binding. The API uses D1, private R2 and Workers AI.
 
-With an authenticated Wrangler CLI:
+With an authenticated Wrangler CLI, apply the D1 schema **before** deploying
+the API, then deploy the web Worker. The schema is safe to reapply on an
+existing database: it creates the submission quota table and both quota
+indexes if missing, without replacing an existing `vibe_generations` table
+or changing catalog rows. For non-interactive deployment, provide
+`CLOUDFLARE_API_TOKEN` in the environment with D1 Write, Workers Scripts
+Write, and Workers Routes Write permissions for the target account/zone.
 
 ```sh
 wrangler d1 execute hk-3d-objects --remote --file api/schema.sql --config api/wrangler.jsonc
-wrangler deploy --config api/wrangler.jsonc
-wrangler deploy --config web/wrangler.jsonc
+wrangler deploy --config api/wrangler.jsonc --keep-vars
+wrangler deploy --config web/wrangler.jsonc --keep-vars
 ```
 
 Set `ADMIN_TOKEN` as a Wrangler secret on the API worker for token-based

@@ -112,6 +112,21 @@ const json = async (response,status) => {
 const count = (f,table) => f.sql.prepare("SELECT COUNT(*) AS n FROM "+table).get().n;
 const queue = (f,id) => f.sql.prepare("SELECT * FROM submissions WHERE id=?").get(id);
 
+test("quota schema can be reapplied to existing deployments without resetting generation history",()=>{
+  const sql = new DatabaseSync(":memory:");
+  try {
+    sql.exec(`CREATE TABLE vibe_generations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, ip_hash TEXT, user_hash TEXT, created_at TEXT DEFAULT (datetime('now'))
+    ); INSERT INTO vibe_generations (ip_hash,user_hash) VALUES ('existing-ip','existing-user');`);
+    sql.exec(schema);
+    sql.exec(schema);
+    assert.equal(sql.prepare("SELECT user_hash FROM vibe_generations WHERE id=1").get().user_hash,"existing-user");
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM submission_attempts").get().n,0);
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN (?,?)")
+      .get("idx_vibe_generations_created","idx_submission_attempts_created").n,2);
+  } finally { sql.close(); }
+});
+
 test("public submission stores safe private keys and preserves metadata through reviewed publication",async t=>{
   const f = fixture(t);
   const { id } = await json(await f.submit(form({filename:"unsafe/path.GLB",preview:"image.png"})),201);

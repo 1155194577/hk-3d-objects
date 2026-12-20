@@ -282,14 +282,13 @@ async function multipartFile(file, kind) {
 }
 const submissionIp = req => sha256(req.headers.get("CF-Connecting-IP") || "unknown");
 async function reserveQuota(env, table, ipHash, userHash, max) {
-  await env.DB.batch([
-    env.DB.prepare(`CREATE TABLE IF NOT EXISTS ${table} (id INTEGER PRIMARY KEY AUTOINCREMENT, ip_hash TEXT, user_hash TEXT, created_at TEXT DEFAULT (datetime('now')))`),
-    env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_${table}_created ON ${table}(created_at)`),
-    env.DB.prepare(`DELETE FROM ${table} WHERE created_at<=datetime('now','-1 hour')`)
+  const [,reservation] = await env.DB.batch([
+    env.DB.prepare(`DELETE FROM ${table} WHERE created_at<=datetime('now','-1 hour')`),
+    env.DB.prepare(`INSERT INTO ${table} (ip_hash,user_hash) SELECT ?,? WHERE
+      (SELECT COUNT(*) FROM ${table} WHERE (ip_hash=? OR user_hash=?) AND created_at>datetime('now','-1 hour')) < ?`)
+      .bind(ipHash,userHash,ipHash,userHash,max)
   ]);
-  return env.DB.prepare(`INSERT INTO ${table} (ip_hash,user_hash) SELECT ?,? WHERE
-    (SELECT COUNT(*) FROM ${table} WHERE (ip_hash=? OR user_hash=?) AND created_at>datetime('now','-1 hour')) < ?`)
-    .bind(ipHash,userHash,ipHash,userHash,max).run();
+  return reservation;
 }
 async function removeAssets(bucket, keys) {
   const targets = keys.filter(Boolean);

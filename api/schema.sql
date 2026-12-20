@@ -26,6 +26,20 @@ CREATE TABLE IF NOT EXISTS submissions (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_submissions_status ON submissions(status);
+CREATE TABLE IF NOT EXISTS submission_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip_hash TEXT,
+  user_hash TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_submission_attempts_created ON submission_attempts(created_at);
+CREATE TABLE IF NOT EXISTS vibe_generations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip_hash TEXT,
+  user_hash TEXT,
+  created_at TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_vibe_generations_created ON vibe_generations(created_at);
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   object_id INTEGER NOT NULL,
