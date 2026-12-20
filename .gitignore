@@ -1,0 +1,10 @@
+.env
+.env.*
+*.env
+.secrets/
+.dev.vars
+node_modules/
+.wrangler/
+*.pem
+*.key
+artifacts/

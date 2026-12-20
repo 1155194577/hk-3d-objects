@@ -1,0 +1,340 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdir } from "node:fs/promises";
+import { createInterface } from "node:readline";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+
+const origin = new URL(process.env.HK3D_BASE_URL || "https://hk3d.johnny-co.tech").origin;
+const canonical = process.env.HK3D_CANONICAL_ORIGIN || origin;
+const admin = process.env.HK3D_ADMIN_TOKEN;
+const linkedId = process.env.HK3D_LINKED_OBJECT_ID;
+const api = "/api/v1";
+const missing = 9007199254740991;
+let rpcId = 0;
+
+async function request(path, status, { json, token, ...options } = {}) {
+  const headers = new Headers(options.headers);
+  if (json !== undefined) headers.set("Content-Type", "application/json");
+  if (token) headers.set("Authorization", "Bearer " + token);
+  const response = await fetch(new URL(path, origin), {
+    redirect: "manual", signal: AbortSignal.timeout(40_000), ...options, headers,
+    body: json === undefined ? options.body : JSON.stringify(json),
+  });
+  assert.equal(response.status, status, `${options.method || "GET"} ${path}: ${response.status === status ? "" : (await response.text()).slice(0, 400)}`);
+  return response;
+}
+const data = async (...args) => (await request(...args)).json();
+const post = (json, token) => ({ method: "POST", json, token });
+
+async function rpc(method, params, status = 200) {
+  const id = ++rpcId;
+  const r = await data("/mcp", status, {
+    ...post({ jsonrpc: "2.0", id, method, params }),
+    headers: { Accept: "application/json, text/event-stream", "MCP-Protocol-Version": "2025-03-26" },
+  });
+  assert.equal(r.jsonrpc, "2.0");
+  assert.equal(r.id, id);
+  return r;
+}
+async function tool(name, args, error) {
+  const { result } = await rpc("tools/call", { name, arguments: args });
+  if (error) {
+    assert.equal(result.isError, true, name);
+    assert.match(result.content[0].text, error);
+  } else {
+    assert.notEqual(result.isError, true, `${name}: ${result.content[0].text}`);
+    return JSON.parse(result.content[0].text);
+  }
+}
+
+test("site pages, locale, sitemap, robots and redirects", async () => {
+  for (const route of ["/", "/index.html", "/admin", "/submit", "/create", "/api-docs", "/connect", "/temple", "/metro-sim", "/terms", "/privacy", "/?lang=zh-Hant", "/terms?lang=zh-Hans"]) {
+    const r = await request(route, 200);
+    assert.match(r.headers.get("content-type"), /text\/html/);
+    const html = await r.text();
+    assert.match(html, /<title>[^<]+<\/title>/);
+    assert.ok(!/hk-3d-objects-(web|api)\.taigu3103\.workers\.dev/.test(html), `${route} links to the previous deployment`);
+    if (route.includes("?lang=")) assert.ok(html.includes(`<html lang="${route.split("=")[1]}">`));
+  }
+  const robots = await (await request("/robots.txt", 200)).text();
+  assert.ok(robots.includes(canonical + "/sitemap.xml"));
+  const sitemap = await (await request("/sitemap.xml", 200)).text();
+  assert.ok(sitemap.includes(`<loc>${canonical}/</loc>`));
+  assert.equal((await request("/mtr-sim", 302)).headers.get("location"), origin + "/metro-sim?v=metro2");
+  const go = await request("/go/direct/home", 302, { headers: { "User-Agent": "e2e-crawler" } });
+  assert.equal(new URL(go.headers.get("location")).searchParams.get("utm_source"), "direct");
+  await request("/go/invalid", 404);
+  await request("/not-a-page", 404);
+});
+
+test("creator resolves a zero coin count to zero parts", async () => {
+  const html = await (await request("/create", 200)).text();
+  const resolve = html.match(/^function resolveSpec\(spec\)\{[\s\S]*?^\}/m)?.[0];
+  assert.ok(resolve);
+  const evaluate = runInNewContext(resolve + "\nresolveSpec", { clamp: (value, min, max) => Math.max(min, Math.min(max, value)) });
+  const spec = { parameters: [{ key: "coin_count", value: 0 }], parts: [{ repeat: { count_param: "coin_count" } }] };
+  assert.equal(evaluate(spec).length, 0);
+});
+
+test("REST discovery, CORS, public reads, validation and authorization", async () => {
+  for (const route of ["/api", api]) assert.equal((await data(route, 200)).version, "v1");
+  for (const route of ["/openapi.json", api + "/openapi.json"]) {
+    const schema = await data(route, 200);
+    assert.equal(schema.servers[0].url, canonical);
+    assert.ok(schema.paths[api + "/objects"]);
+  }
+  assert.equal((await request(api + "/docs", 302)).headers.get("location"), canonical + "/api-docs");
+  const cors = await request(api + "/objects", 204, { method: "OPTIONS", headers: {
+    Origin: "https://example.org", "Access-Control-Request-Method": "POST",
+    "Access-Control-Request-Headers": "authorization,content-type",
+  } });
+  assert.equal(cors.headers.get("access-control-allow-origin"), "*");
+  assert.match(cors.headers.get("access-control-allow-headers"), /Authorization/i);
+  const list = await request(api + "/objects?limit=1", 200);
+  const catalog = await list.json();
+  assert.equal(catalog.pagination.limit, 1);
+  assert.equal(Number(list.headers.get("x-total-count")), catalog.pagination.total);
+  assert.ok(catalog.objects.length <= 1);
+  assert.ok(Array.isArray((await data("/api/objects", 200)).objects));
+  assert.equal(await (await request(api + "/objects", 200, { method: "HEAD" })).text(), "");
+  assert.ok(Array.isArray((await data(api + "/themes", 200)).themes));
+  const search = await data(api + "/search?q=" + encodeURIComponent("茶餐廳"), 200);
+  assert.ok(Array.isArray(search.objects));
+  assert.ok(search.interpreted);
+  for (const route of ["/objects?limit=0", "/objects?offset=-1", "/themes?limit=201", "/search", "/search?q=taxi&offset=a"]) {
+    assert.ok((await data(api + route, 400)).error);
+  }
+  for (const route of [`/objects/${missing}`, `/objects/${missing}/comments`, "/unknown"]) await request(api + route, 404);
+  for (const [method, route] of [
+    ["POST", "/objects"], ["PATCH", "/objects/1"], ["DELETE", "/objects/1"],
+    ["POST", "/objects/1/files"], ["GET", "/objects/1/download"], ["POST", "/objects/1/comments"],
+    ["DELETE", "/objects/1/comments/1"], ["GET", "/submissions"], ["POST", "/submissions/1/approve"],
+    ["GET", "/members/me"], ["POST", "/members/register"], ["GET", "/admin/members"],
+    ["POST", "/admin/members/1/approve"], ["POST", "/admin/members/1/reject"],
+    ["GET", "/admin/attribution"], ["POST", "/attribution/click"], ["POST", "/welcome"], ["POST", "/vibe"],
+  ]) await request(api + route, 401, { method });
+  await request("/api/webhooks/authgear", 401, post({ type: "test" }));
+  await request(api + "/themes", 405, post({}));
+  await request(api + "/submissions", 400, { method: "POST", body: new FormData() });
+  await request("/media/submissions/not-public.glb", 404);
+  await request("/media/models/nonexistent.glb", 404);
+});
+
+test("remote MCP lifecycle and all seven tools (guest permissions)", async () => {
+  const tools = ["add_comment", "get_object", "list_comments", "list_themes", "natural_search", "search_objects", "upload_submission"];
+  assert.equal((await data("/mcp", 200)).endpoint, canonical + "/mcp");
+  const init = await rpc("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "hk3d-e2e", version: "1" } });
+  assert.equal(init.result.protocolVersion, "2025-03-26");
+  assert.equal(init.result.serverInfo.name, "hk-3d-objects");
+  await request("/mcp", 202, post({ jsonrpc: "2.0", method: "notifications/initialized" }));
+  assert.deepEqual((await rpc("ping")).result, {});
+  assert.deepEqual((await rpc("tools/list")).result.tools.map(x => x.name).sort(), tools);
+  assert.equal((await rpc("missing-method")).error.code, -32601);
+  assert.equal((await data("/mcp", 400, { method: "POST", body: "{" })).error.code, -32700);
+  assert.ok(Array.isArray((await tool("search_objects", { limit: 1 })).objects));
+  assert.ok(Array.isArray((await tool("natural_search", { q: "taxi" })).objects));
+  assert.ok(Array.isArray((await tool("list_themes")).themes));
+  await tool("get_object", { id: missing }, /not found/);
+  await tool("list_comments", { object_id: missing }, /not found/);
+  await tool("upload_submission", {}, /required/);
+  await tool("add_comment", { object_id: 1, body: "not posted" }, /login_required/);
+});
+
+test("stdio MCP can initialize and query the live REST API", { timeout: 45_000 }, async t => {
+  const child = spawn(process.execPath, [...process.execArgv.filter(arg => arg.startsWith("--import=")), "mcp/index.mjs"], {
+    env: { ...process.env, HK3D_API_BASE: origin }, stdio: ["pipe", "pipe", "inherit"],
+  });
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill(); await exited; });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  async function call(id, method, params) {
+    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    const { value } = await lines.next();
+    const result = JSON.parse(value);
+    assert.equal(result.id, id);
+    assert.ok(result.result);
+    return result.result;
+  }
+  assert.equal((await call(1, "initialize", {})).serverInfo.name, "hk-3d-objects");
+  assert.ok((await call(2, "tools/list")).tools.some(x => x.name === "search_objects"));
+  const result = await call(3, "tools/call", { name: "search_objects", arguments: { limit: 1 } });
+  assert.ok(Array.isArray(JSON.parse(result.content[0].text).objects));
+});
+
+function fixtureGlb() {
+  const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{}] }));
+  const size = (json.length + 3) & ~3;
+  const glb = Buffer.alloc(20 + size, 0x20);
+  glb.write("glTF");
+  glb.writeUInt32LE(2, 4);
+  glb.writeUInt32LE(glb.length, 8);
+  glb.writeUInt32LE(size, 12);
+  glb.write("JSON", 16);
+  json.copy(glb, 20);
+  return glb;
+}
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1kAAAAASUVORK5CYII=", "base64");
+
+test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { skip: !admin && "Set HK3D_ADMIN_TOKEN to run write and browser checks" }, async t => {
+  const ids = { objects: new Set(), submissions: new Set(), comments: new Set() };
+  const authed = (method, json) => ({ method, json, token: admin });
+  t.after(async () => {
+    for (const kind of ["comments", "objects", "submissions"]) {
+      for (const id of ids[kind]) {
+        const path = kind === "comments" ? "/objects/" + id : `/${kind}/${id}`;
+        await request(api + path, 200, authed("DELETE"));
+      }
+    }
+  });
+  const name = "HK3D E2E " + randomUUID();
+  const model = fixtureGlb();
+  const file = (body, type) => new Blob([body], { type });
+  const fields = { name, title_zh: "測試模型", category: "street", themes: "e2e", author: "E2E fixture", licence: "CC0" };
+  const created = await data(api + "/objects", 201, post({ ...fields, model_url: "https://example.org/fixture.glb" }, admin));
+  ids.objects.add(created.id);
+  const path = api + "/objects/" + created.id;
+  assert.equal((await data(path, 200)).name, name);
+  assert.equal((await data(path, 200, authed("PUT", { tags: "taxi" }))).object.tags, "taxi");
+  assert.equal((await data(path, 200, authed("PATCH", { description: "Temporary test fixture" }))).object.description, "Temporary test fixture");
+  await request(path, 400, authed("PATCH", {}));
+  const fixtures = await data(api + "/objects?category=street&theme=e2e&q=" + encodeURIComponent(name), 200);
+  assert.deepEqual(fixtures.objects.map(o => o.id), [created.id]);
+  const next = await request(api + "/objects?limit=1", 200);
+  if ((await next.json()).pagination.has_more) assert.match(next.headers.get("link"), /offset=1/);
+  const offset = await data(api + "/objects?limit=1&offset=1&q=" + encodeURIComponent(name), 200);
+  assert.deepEqual(offset.objects, []);
+  const filtered = await request(api + "/objects?limit=1&offset=1&category=street&theme=e2e&q=" + encodeURIComponent(name), 200);
+  const previous = new URL(filtered.headers.get("link").match(/^<([^>]+)>; rel="prev"$/)[1]);
+  assert.deepEqual(Object.fromEntries(previous.searchParams), { limit: "1", offset: "0", category: "street", theme: "e2e", q: name });
+  assert.ok((await data(api + "/search?q=taxi", 200)).objects.some(o => o.id === created.id));
+  assert.ok((await data(api + "/themes", 200)).themes.some(x => x.theme === "e2e"));
+  assert.equal((await tool("get_object", { id: created.id })).id, created.id);
+  assert.equal((await tool("search_objects", { q: name })).objects[0].id, created.id);
+
+  const comment = (await data(path + "/comments", 201, post({ body: name }, admin))).comment;
+  const commentPath = `${created.id}/comments/${comment.id}`;
+  ids.comments.add(commentPath);
+  await request(path + "/comments", 409, post({ body: name }, admin));
+  assert.equal((await tool("list_comments", { object_id: created.id })).comments[0].id, comment.id);
+  assert.equal((await data(path + "/comments", 200)).comments[0].body, name);
+  const newer = (await data(path + "/comments", 201, post({ body: name + " later" }, admin))).comment;
+  const newerPath = `${created.id}/comments/${newer.id}`;
+  ids.comments.add(newerPath);
+  const firstCommentPage = await data(path + "/comments?order=newest&limit=1", 200);
+  assert.equal(firstCommentPage.comments[0].id, newer.id);
+  assert.equal((await data(path + "/comments?order=newest&limit=1&offset=" + firstCommentPage.pagination.next_offset, 200)).comments[0].id, comment.id);
+  await request(api + "/objects/" + newerPath, 200, authed("DELETE"));
+  ids.comments.delete(newerPath);
+  await request(api + "/objects/" + commentPath, 200, authed("DELETE"));
+  ids.comments.delete(commentPath);
+  assert.deepEqual((await data(path + "/comments", 200)).comments, []);
+
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
+  form.set("model", file(model, "model/gltf-binary"), "fixture.glb");
+  form.set("preview", file(png, "image/png"), "fixture.png");
+  const pending = await data(api + "/submissions", 201, { method: "POST", body: form });
+  ids.submissions.add(pending.id);
+  const queue = api + "/submissions/" + pending.id;
+  const modelPath = "/media/models/submission-" + pending.id + ".glb";
+  await request(modelPath, 404);
+  assert.ok((await data(api + "/submissions", 200, { token: admin })).submissions.some(x => x.id === pending.id));
+  for (const [kind, payload] of [["model", model], ["preview", png]]) {
+    const r = await request(queue + "/file/" + kind, 200, { token: admin });
+    assert.deepEqual(Buffer.from(await r.arrayBuffer()), payload);
+  }
+  assert.equal((await data(queue + "/preview/flag", 200, post({ reason: "Test review" }, admin))).preview_status, "flagged");
+  assert.equal((await data(queue + "/preview/reject", 200, post({}, admin))).preview_status, "rejected");
+  assert.equal((await data(queue + "/preview/approve", 200, post({}, admin))).preview_status, "approved");
+  assert.ok((await data(queue + "/classify", 200, post({}, admin))).ai);
+  const approvals = await Promise.all([1, 2].map(() => fetch(origin + queue + "/approve", {
+    method: "POST", headers: { Authorization: "Bearer " + admin }, signal: AbortSignal.timeout(40_000),
+  })));
+  const approvedObjects = await Promise.all(approvals.filter(r => r.ok).map(r => r.json()));
+  for (const obj of approvedObjects) ids.objects.add(obj.object_id);
+  assert.deepEqual(approvals.map(r => r.status).sort(), [200, 409]);
+  const [approved] = approvedObjects;
+  const approvedQueue = await data(api + "/submissions?status=approved", 200, { token: admin });
+  assert.equal(approvedQueue.submissions.find(x => x.id === pending.id).object_id, approved.object_id);
+  assert.equal(approved.model_url, canonical + modelPath);
+  await request(queue + "/approve", 409, post({}, admin));
+  const head = await request(modelPath, 200, { method: "HEAD" });
+  assert.equal(Number(head.headers.get("content-length")), model.length);
+  assert.equal(head.headers.get("content-type"), "model/gltf-binary");
+  assert.equal(await head.text(), "");
+  assert.deepEqual(Buffer.from(await (await request(modelPath, 200)).arrayBuffer()), model);
+  assert.deepEqual(Buffer.from(await (await request("/media/previews/submission-" + pending.id + ".png", 200)).arrayBuffer()), png);
+  const download = api + "/objects/" + approved.object_id + "/download";
+  await request(download, 401);
+  const glb = await request(download + "?format=glb", 200, { token: admin });
+  assert.match(glb.headers.get("content-disposition"), /attachment; filename=".*\.glb"/);
+  assert.deepEqual(Buffer.from(await glb.arrayBuffer()), model);
+  await request(download + "?format=zip", 400, { token: admin });
+  await request(download + "?format=usdz", 404, { token: admin });
+  if (linkedId) {
+    const route = api + "/objects/" + linkedId + "/download?format=glb";
+    await request(route, 401);
+    const linked = await request(route, 200, { token: admin });
+    assert.match(linked.headers.get("content-disposition"), /attachment; filename=".*\.glb"/);
+    assert.equal(Buffer.from(await linked.arrayBuffer()).subarray(0, 4).toString(), "glTF");
+  }
+
+  const replacement = new FormData();
+  replacement.set("model", file(model, "model/gltf-binary"), "new.glb");
+  const updated = (await data(path + "/files", 200, { method: "POST", token: admin, body: replacement })).object;
+  assert.deepEqual(Buffer.from(await (await request(new URL(updated.model_url).pathname, 200)).arrayBuffer()), model);
+  const mcp = await tool("upload_submission", { ...fields, name: name + " MCP", glb_base64: model.toString("base64") });
+  ids.submissions.add(mcp.submission_id);
+  assert.equal(mcp.status, "pending");
+  assert.equal((await data(api + "/submissions/" + mcp.submission_id + "/reject", 200, post({}, admin))).rejected, mcp.submission_id);
+  assert.ok(Array.isArray((await data(api + "/admin/members", 200, { token: admin })).members));
+  for (const action of ["approve", "reject"]) await request(api + `/admin/members/${missing}/${action}`, 404, post({}, admin));
+  assert.ok(Array.isArray((await data(api + "/admin/attribution", 200, { token: admin })).rows));
+
+  await t.test("browser gallery, language, search and submit form", { skip: !process.env.HK3D_PLAYWRIGHT_MODULE && "Set HK3D_PLAYWRIGHT_MODULE to the Playwright module path" }, async () => {
+    const { chromium } = await import(process.env.HK3D_PLAYWRIGHT_MODULE);
+    const chrome = await chromium.launch({
+      executablePath: process.env.HK3D_CHROME || undefined,
+      args: process.env.HK3D_CHROME_RESOLVER_RULES ? ["--host-resolver-rules=" + process.env.HK3D_CHROME_RESOLVER_RULES] : [],
+    });
+    try {
+      const page = await chrome.newPage({ viewport: { width: 1440, height: 1050 }, locale: "en" });
+      const failures = [];
+      page.on("pageerror", error => failures.push(error.message));
+      const screenshotDir = new URL("../artifacts/", import.meta.url);
+      await mkdir(screenshotDir, { recursive: true });
+      assert.equal((await page.goto(origin + "/?lang=en")).status(), 200);
+      await page.locator("#grid .card").filter({ hasText: name }).first().waitFor();
+      await page.screenshot({ path: new URL("gallery.png", screenshotDir).pathname });
+      await page.locator('#langswitch [data-lang="zh-Hant"]').click();
+      await page.locator('html[lang="zh-Hant"]').waitFor({ state: "attached" });
+      await page.locator('#langswitch [data-lang="en"]').click();
+      await page.locator("#q").fill("taxi");
+      const searched = page.waitForResponse(r => r.url().includes("/api/search?q=taxi") && r.ok());
+      await page.locator("#searchBtn").click();
+      await searched;
+      await page.locator("#grid .card").filter({ hasText: name }).first().waitFor();
+      await page.screenshot({ path: new URL("search.png", screenshotDir).pathname });
+      await page.locator("#submitOpen").click();
+      await page.locator("#submitForm").waitFor();
+      if (linkedId) {
+        const linked = await data(api + "/objects/" + linkedId, 200);
+        assert.equal((await page.goto(origin + "/?lang=en&object=" + linkedId)).status(), 200);
+        await page.waitForFunction(() => document.querySelector("model-viewer")?.loaded, { timeout: 25_000 });
+        assert.equal(await page.locator("model-viewer").getAttribute("src"), linked.model_url);
+        await page.getByRole("button", { name: "Download GLB", exact: true }).waitFor();
+        await page.screenshot({ path: new URL("imported-model.png", screenshotDir).pathname });
+      }
+      assert.deepEqual(failures, []);
+    } finally {
+      await chrome.close();
+    }
+  });
+  await request(path, 200, authed("DELETE"));
+  ids.objects.delete(created.id);
+  await request(path, 404);
+  await request(new URL(updated.model_url).pathname, 404);
+});

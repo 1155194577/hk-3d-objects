@@ -1,0 +1,23 @@
+{
+  "name": "hk-3d-objects-api",
+  "account_id": "9174824ca8823e7be0176079b0ea4221",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-20",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SITE_ORIGIN": "https://hk3d.johnny-co.tech",
+    "LINKED_ASSET_ORIGIN": "https://pub-2c45e4f6777846ffb284332e31701a91.r2.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "hk-3d-objects",
+      "database_id": "c12f8805-5211-42f1-961f-4b776b882409"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "hk-3d-objects-assets" }
+  ],
+  "ai": { "binding": "AI" }
+}
