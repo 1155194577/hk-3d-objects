@@ -1,0 +1,117 @@
+name: Release and Publish Package
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0 or v1.0.0; defaults to mcp/package.json version)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://npm.pkg.github.com'
+          scope: '@1155194577'
+
+      - name: Run offline tests
+        run: |
+          npm ci --prefix web
+          node --test tests/submissions.test.mjs tests/seo.mjs
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            RAW="$REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            RAW="$INPUT_VERSION"
+          else
+            RAW="$(node -p "require('./mcp/package.json').version")"
+          fi
+
+          VERSION="${RAW#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid semver version: $RAW" >&2
+            exit 1
+          fi
+          TAG="v${VERSION}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Pack MCP package
+        id: pack
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p dist
+          npm --prefix mcp version --no-git-tag-version --allow-same-version "$VERSION"
+          TARBALL="$(npm pack ./mcp --pack-destination ./dist | tail -n 1)"
+          (cd dist && sha256sum "$TARBALL" > SHA256SUMS.txt)
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+
+      - name: Publish to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if npm view "@1155194577/hk-3d-objects-mcp@${VERSION}" version --registry=https://npm.pkg.github.com >/dev/null 2>&1; then
+            echo "@1155194577/hk-3d-objects-mcp@${VERSION} is already published to GitHub Packages; skipping publish."
+          else
+            npm publish ./mcp --provenance=false
+          fi
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          cat > dist/release-notes.md <<EOF
+          Live website: https://hk3d.johnny-co.tech
+
+          ### MCP Package (GitHub Packages)
+          Install \`@1155194577/hk-3d-objects-mcp@${VERSION}\` from GitHub Packages:
+
+          \`\`\`sh
+          npm install @1155194577/hk-3d-objects-mcp@${VERSION} --registry=https://npm.pkg.github.com
+          \`\`\`
+
+          Or connect directly to the remote Streamable HTTP MCP endpoint: \`https://hk3d.johnny-co.tech/mcp\`.
+
+          ### Attached Assets
+          - \`${TARBALL}\` — standalone stdio MCP package tarball
+          - \`SHA256SUMS.txt\` — SHA-256 checksum
+          EOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/${TARBALL}" dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" \
+              "dist/${TARBALL}" dist/SHA256SUMS.txt \
+              --target "$TARGET_SHA" \
+              --title "Hong Kong 3D Objects ${TAG}" \
+              --notes-file dist/release-notes.md \
+              --generate-notes
+          fi
