@@ -1,3 +1,4 @@
+const LEGACY_NAMES = ["","Red Taxi","Double-Decker Bus","Tram (Ding Ding)","MTR Train","Star Ferry","Junk Boat","Bamboo Scaffolding","Neon Sign","Cha Chaan Teng Booth","Egg Tart","Pineapple Bun","Milk Tea","Dim Sum Steamer","Mahjong Tile","Red-White-Blue Bag","Public Housing Block","Tong Lau","Temple","Lion Dance Head","Mid-Autumn Lantern","Slurpee Cup","Onigiri","Sandwich","Cup Noodles","Bottled Tea","Canned Coffee","Sausage Bun","Fish Balls Cup","Siu Mai","Magazine Rack","ATM","Octopus Card Reader","Black & White Milk Tea Cup (real scan)","HK Fire Services Rescue Truck F2541"];
 const HTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hong Kong 3D Asset Database</title>
@@ -291,8 +292,10 @@ let nlResults=null,nlInterpreted=null,nlQuery="",nlSeq=0;
 const t=()=>I18N[lang];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(s,vals)=>s.replace(/\\{(\\w+)\\}/g,(m,k)=>vals[k]??m);
-const objName=x=>lang==="en"?x.name:(lang==="zh-Hans"?(TITLE_HANS[x.id]||x.title_zh||x.name):(x.title_zh||x.name));
-const objDesc=x=>t().descriptions[x.id]||x.description||"";
+const legacyNames=${JSON.stringify(LEGACY_NAMES)};
+const legacyTitle=x=>legacyNames[x.id]===x.name?TITLE_HANS[x.id]:"";
+const objName=x=>lang==="en"?x.name:(lang==="zh-Hans"?(legacyTitle(x)||x.title_zh||x.name):(x.title_zh||x.name));
+const objDesc=x=>(legacyNames[x.id]===x.name?t().descriptions[x.id]:"")||x.description||"";
 const catLabel=c=>t().categories[c]||c;
 const themeLabel=th=>t().themes[th]||th;
 const canonSlug=s=>({convenience:"convenience-store"}[s]||s);
@@ -415,7 +418,7 @@ function render(){
     if(sv.startsWith("cat:")&&x.category!==sv.slice(4))return false;
     if(sv.startsWith("theme:")&&!String(x.themes||"").split(",").includes(sv.slice(6)))return false;
     if(nlResults)return true;
-    return !qv||(x.name+" "+x.title_zh+" "+(TITLE_HANS[x.id]||"")+" "+x.tags+" "+x.themes).toLowerCase().includes(qv);
+    return !qv||(x.name+" "+x.title_zh+" "+(legacyTitle(x)||"")+" "+x.tags+" "+x.themes).toLowerCase().includes(qv);
   });
   count.textContent=fmt(d.count,{total:nlResults?nlResults.length:all.length,shown:list.length});
   grid.innerHTML=list.map(x=>'<article class="card" onclick="openObj('+x.id+')"><div class="thumb">'+(x.thumbnail_url?'<img src="'+esc(x.thumbnail_url)+'" alt="'+esc(objName(x))+' 3D model" loading="lazy" decoding="async">':(ICON[x.category]||"🧊"))+'</div><h3><a href="/?object='+x.id+'" onclick="event.preventDefault();event.stopPropagation();openObj('+x.id+')" style="color:inherit;text-decoration:none">'+esc(objName(x))+'</a></h3>'+(isGlb(x)?'<span class="tag real">'+esc(d.real3d)+'</span>':"")+objectTagLabels(x).map(label=>'<span class="tag">'+esc(label)+"</span>").join("")+"</article>").join("")||"<p>"+esc(d.noResults)+"</p>";
@@ -3553,7 +3556,8 @@ export default { async fetch(request,env,ctx){
  if(obj){
    const name=lang==="en"?obj.name:(obj.title_zh||obj.name);
    title=name+" — "+(lang==="en"?"Hong Kong 3D Asset Database":lang==="zh-Hant"?"香港 3D 資產資料庫":"香港 3D 资产资料库");
-   desc=({33:"Real Object Capture scan of a cha chaan teng milk tea cup, cleaned and downloadable as GLB and USDZ.",34:"Stylised 3D reconstruction of a Hong Kong Fire Services rescue truck F2541 from 6 photos."}[obj.id]||obj.description||desc).slice(0,300);
+   const legacyDesc=LEGACY_NAMES[obj.id]===obj.name?{33:"Real Object Capture scan of a cha chaan teng milk tea cup, cleaned and downloadable as GLB and USDZ.",34:"Stylised 3D reconstruction of a Hong Kong Fire Services rescue truck F2541 from 6 photos."}[obj.id]:"";
+   desc=(legacyDesc||obj.description||desc).slice(0,300);
    img=obj.thumbnail_url||OG_IMG;
    canonical=site+"/?object="+obj.id+"&lang="+lang;
  }
