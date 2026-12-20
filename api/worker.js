@@ -1579,19 +1579,20 @@ export default class extends WorkerEntrypoint {
           const pobj = await env.BUCKET.get(row.preview_key);
           if (pobj) { await env.BUCKET.put(pkey, await pobj.arrayBuffer(), { httpMetadata: pobj.httpMetadata }); thumb = `${PUBLIC_R2}/${pkey}`; }
         }
-        const res = await env.DB.prepare(
+        const [res] = await env.DB.batch([env.DB.prepare(
           `INSERT INTO objects (name,title_zh,category,themes,description,tags,author,licence,model_url,thumbnail_url)
-           VALUES (?,?,?,?,?,?,?,?,?,?)`
-        ).bind(row.name,row.title_zh,row.category,row.themes,row.description,row.tags,row.author,row.licence,`${PUBLIC_R2}/${modelKey}`,thumb).run();
-        await env.DB.prepare("UPDATE submissions SET status='approved',object_id=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?")
-          .bind(res.meta.last_row_id, sid).run();
+           SELECT name,title_zh,category,themes,description,tags,author,licence,?,? FROM submissions WHERE id=? AND status='pending'`
+        ).bind(`${PUBLIC_R2}/${modelKey}`,thumb,sid),
+          env.DB.prepare("UPDATE submissions SET status='approved',object_id=last_insert_rowid(),reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'")
+            .bind(sid)]);
+        if (!res.meta.changes) return json({ error: "not pending" }, 409);
         return json({ ok: true, object_id: res.meta.last_row_id, model_url: `${PUBLIC_R2}/${modelKey}` });
       }
       if (req.method === "POST" && sm[2] === "reject") {
-        if (row.status !== "pending") return json({ error: "not pending" }, 409);
+        const rejected = await env.DB.prepare("UPDATE submissions SET status='rejected',reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(sid).run();
+        if (!rejected.meta.changes) return json({ error: "not pending" }, 409);
         await env.BUCKET.delete(row.model_key).catch(()=>{});
         if (row.preview_key) await env.BUCKET.delete(row.preview_key).catch(()=>{});
-        await env.DB.prepare("UPDATE submissions SET status='rejected',reviewed_at=CURRENT_TIMESTAMP WHERE id=?").bind(sid).run();
         return json({ ok: true, rejected: sid });
       }
       if (req.method === "DELETE" && sid) {
