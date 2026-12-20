@@ -107,6 +107,30 @@ test("vibe served fallback recognizes explicit decimal parameters and generated 
   assert.match(html,/return \/\^part-\\d\+\$\//);
 });
 
+test("vibe discards abandoned, mismatched, and expired sign-in drafts", async () => {
+  const html=await (await request("/vibe?lang=en",200)).text();
+  const code=html.slice(html.indexOf("const STUDIO_DRAFT_KEY="),html.indexOf("function restore(state,"));
+  const storage=entries=>{
+    const items=new Map(entries);
+    return {getItem:key=>items.get(key)??null,removeItem:key=>items.delete(key)};
+  };
+  const draftKey="hk3d-vibe-signin-draft",returnKey="hk3d-vibe-signin-return";
+  for(const [nonce,savedAt] of [[null,Date.now()],["another-login",Date.now()],["draft-login",Date.now()-16*60*1000]]){
+    const draft=JSON.stringify({ret:"/vibe?lang=en",nonce:"draft-login",savedAt,current:{spec:vibeSpec}});
+    const sessionStorage=storage([[draftKey,draft],[returnKey,nonce]]);
+    const localStorage=storage([[draftKey,draft]]);
+    const result=runInNewContext(code+"\nreadStudioDraft()",{
+      sessionStorage,localStorage,authToken:()=>"signed-in",
+      location:{pathname:"/vibe",search:"?lang=en"},
+      validateSpec:()=>assert.fail("A rejected draft must not be read"),
+    });
+    assert.equal(result,null);
+    assert.equal(sessionStorage.getItem(draftKey),null);
+    assert.equal(sessionStorage.getItem(returnKey),null);
+    assert.equal(localStorage.getItem(draftKey),null);
+  }
+});
+
 test("vibe Workers AI fallback, sanitization and constrained visual fixes", async () => {
   const src=await readFile(new URL("../api/worker.js",import.meta.url),"utf8");
   const code=src.slice(src.indexOf("const VIBE_SHAPES"),src.indexOf("export default class"));
@@ -230,14 +254,21 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
     await page.locator("#mode").selectOption("edit");
     await page.locator("#reviewBtn").click();
     await page.locator("#gateAgree").check();
-    await signInFixture(page,"e2e."+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+300})).toString("base64url")+".fixture");
+    const token="e2e."+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+300})).toString("base64url")+".fixture";
+    await page.route("**/test-auth/oauth2/token",route=>route.fulfill({json:{access_token:token}}));
+    await page.route("**/oauth2/userinfo",route=>route.fulfill({json:{name:"Studio E2E"}}));
+    await page.route(/\/api\/(?:members\/register|welcome)$/,route=>route.fulfill({json:{status:"approved"}}));
     await page.route("**/test-auth/oauth2/authorize?*",async route=>{
-      assert.equal(new URL(route.request().url()).searchParams.get("redirect_uri"),origin+"/admin");
-      await route.fulfill({status:302,headers:{Location:studioUrl}});
+      const params=new URL(route.request().url()).searchParams;
+      assert.equal(params.get("redirect_uri"),origin+"/admin");
+      const callback=new URL("/admin",origin);
+      callback.search=new URLSearchParams({code:"draft-e2e",state:params.get("state")});
+      await route.fulfill({status:302,headers:{Location:callback.href}});
     });
-    const signedIn=page.waitForNavigation();
+    const exchange=page.waitForResponse("**/test-auth/oauth2/token");
     await page.locator("#gateLogin").click();
-    await signedIn;
+    assert.equal((await exchange).status(),200);
+    await page.waitForURL(studioUrl,{waitUntil:"load"});
     await page.locator("#view canvas").waitFor();
     assert.match(await page.locator("#badge").textContent(),/Neon shop sign/);
     assert.equal(await page.locator("#partList .part").count(),7);
@@ -246,6 +277,11 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
     assert.equal(await page.locator("#undoBtn").isEnabled(),true);
     await page.locator("#redoBtn").click();
     assert.equal(await page.locator("#part-color").inputValue(),"#abcdef");
+    assert.deepEqual(await page.evaluate(()=>[
+      sessionStorage.getItem("hk3d-vibe-signin-draft"),
+      sessionStorage.getItem("hk3d-vibe-signin-return"),
+      localStorage.getItem("hk3d-vibe-signin-draft"),
+    ]),[null,null,null]);
 
     const captured=[];
     let generated=0, submitted=false;

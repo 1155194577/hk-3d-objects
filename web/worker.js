@@ -932,7 +932,12 @@ async function authgearHandleCallback(){
     const retRaw=sessionStorage.getItem("hk3d-auth-return")||(pkce&&pkce.ret)||"";
     sessionStorage.removeItem("hk3d-auth-return");
     const ret=(retRaw.charAt(0)==="/"&&retRaw.charAt(1)!=="/"&&retRaw.charCodeAt(1)!==92)?retRaw:"";
-    if(ret&&ret!=="/admin"){location.href=ret;return true;}
+    if(ret&&ret!=="/admin"){
+      if(["/vibe","/create"].includes(ret.split("?")[0])){
+        try{sessionStorage.setItem("hk3d-vibe-signin-return",q.get("state"));}catch(e){}
+      }
+      location.href=ret;return true;
+    }
     if(location.pathname==="/admin")renderAdmin("已用 Authgear 登入 / Signed in with Authgear");
   }catch(e){
     // Stale code (login started before an Authgear switch, or code already used):
@@ -2406,7 +2411,7 @@ async function gateLogin(page){
   sessionStorage.setItem("hk3d-pkce-state",state);
   sessionStorage.setItem("hk3d-auth-return",ret);
   const q=new URLSearchParams({response_type:"code",client_id:AUTHGEAR_CLIENT_ID,redirect_uri:redirect,scope:"openid profile email",code_challenge:challenge,code_challenge_method:"S256",state,x_page:page});
-  rememberStudioDraft(ret);
+  rememberStudioDraft(ret,state);
   location.href=AUTHGEAR_ISSUER+"/oauth2/authorize?"+q.toString();
 }
 $("gateLogin").addEventListener("click",()=>gateLogin("login"));
@@ -2434,24 +2439,33 @@ const MAX_PASSES = 2;
 let currentSpec=null, selectedId=null, busy=false, premise="", source="preset";
 const past=[], future=[];
 const STUDIO_DRAFT_KEY="hk3d-vibe-signin-draft";
-const DRAFT_STORAGE=["sessionStorage","localStorage"];
+const STUDIO_RETURN_KEY="hk3d-vibe-signin-return";
+const STUDIO_DRAFT_TTL=15*60*1000;
 
 function snapshot(){
   return {spec:structuredClone(currentSpec),selectedId,premise,source};
 }
-function rememberStudioDraft(ret){
-  const draft={ret,savedAt:Date.now(),current:snapshot(),prompt:$("prompt").value,mode:$("mode").value};
-  const full=JSON.stringify({...draft,past,future});
-  for(const kind of DRAFT_STORAGE){
-    try{globalThis[kind].setItem(STUDIO_DRAFT_KEY,full);}
-    catch(e){
-      try{globalThis[kind].setItem(STUDIO_DRAFT_KEY,JSON.stringify(draft));}catch(e){}
-    }
+function rememberStudioDraft(ret,nonce){
+  const draft={ret,nonce,savedAt:Date.now(),current:snapshot(),prompt:$("prompt").value,mode:$("mode").value};
+  try{sessionStorage.setItem(STUDIO_DRAFT_KEY,JSON.stringify({...draft,past,future}));}
+  catch(e){
+    try{sessionStorage.setItem(STUDIO_DRAFT_KEY,JSON.stringify(draft));}catch(e){}
   }
 }
 function readStudioDraft(){
-  if(!authToken()) return null;
+  try{localStorage.removeItem(STUDIO_DRAFT_KEY);}catch(e){}
+  let draft,nonce;
+  try{
+    const saved=sessionStorage.getItem(STUDIO_DRAFT_KEY);
+    nonce=sessionStorage.getItem(STUDIO_RETURN_KEY);
+    sessionStorage.removeItem(STUDIO_DRAFT_KEY);
+    sessionStorage.removeItem(STUDIO_RETURN_KEY);
+    draft=JSON.parse(saved);
+  }catch(e){return null;}
   const ret=location.pathname+location.search;
+  if(!draft || !nonce || draft.nonce!==nonce || draft.ret!==ret || !authToken()) return null;
+  const age=Date.now()-draft.savedAt;
+  if(!Number.isFinite(draft.savedAt) || age<0 || age>STUDIO_DRAFT_TTL) return null;
   const readState=state=>{
     const result=validateSpec(state?.spec);
     if(!result.ok) return null;
@@ -2459,27 +2473,12 @@ function readStudioDraft(){
     return {spec,selectedId:spec.parts.some(p=>p.id===state.selectedId)?state.selectedId:null,
       premise:typeof state.premise==="string"?state.premise.slice(0,300):"",source:state.source==="draft"?"draft":"preset"};
   };
-  for(const kind of DRAFT_STORAGE){
-    try{
-      const draft=JSON.parse(globalThis[kind].getItem(STUDIO_DRAFT_KEY));
-      if(!draft) continue;
-      if(!Number.isFinite(draft.savedAt) || Date.now()-draft.savedAt>86400000){
-        globalThis[kind].removeItem(STUDIO_DRAFT_KEY);
-        continue;
-      }
-      if(draft.ret!==ret) continue;
-      const state=readState(draft.current);
-      if(!state) continue;
-      for(const [items,history] of [[draft.past,past],[draft.future,future]]){
-        if(Array.isArray(items)) history.push(...items.slice(-40).map(readState).filter(Boolean));
-      }
-      for(const storage of DRAFT_STORAGE){
-        try{globalThis[storage].removeItem(STUDIO_DRAFT_KEY);}catch(e){}
-      }
-      return {state,prompt:typeof draft.prompt==="string"?draft.prompt.slice(0,300):"",mode:draft.mode==="edit"?"edit":"create"};
-    }catch(e){}
+  const state=readState(draft.current);
+  if(!state) return null;
+  for(const [items,history] of [[draft.past,past],[draft.future,future]]){
+    if(Array.isArray(items)) history.push(...items.slice(-40).map(readState).filter(Boolean));
   }
-  return null;
+  return {state,prompt:typeof draft.prompt==="string"?draft.prompt.slice(0,300):"",mode:draft.mode==="edit"?"edit":"create"};
 }
 function restore(state,preserveCamera){
   ({spec:currentSpec,selectedId,premise,source}=state);
