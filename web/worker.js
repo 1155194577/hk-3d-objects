@@ -142,6 +142,7 @@ const I18N={
  share:"Share",shareAsset:"Share this asset",shareSite:"Share this site",copyLink:"Copy link",copied:"Link copied",igCopied:"Link copied — paste it in Instagram",copyFail:"Copy failed, please copy the link manually",moreShare:"More",submit:"Submit",login:"Login",logout:"Logout",adminLink:"Admin",submitTitle:"Submit a 3D asset",submitNote:"Submissions are reviewed before publishing. Only upload models you made or have rights to share.",
  fName:"Name (English)",fTitleZh:"Name (Chinese)",fCategory:"Category",fThemes:"Themes",fDesc:"Description",fTags:"Tags (comma separated)",fAuthor:"Author",fLicence:"Licence",fModel:"GLB model file (max 20MB)",fPreview:"Preview image JPG/PNG/WebP (max 5MB, optional)",
  submitSend:"Submit for review",submitting:"Uploading…",submitOk:"Submitted! It will appear after review.",submitFail:"Submission failed: ",terms:"Terms of Service",privacy:"Privacy Policy",createAccount:"Join Beta waitlist",waitlistPending:"Beta waitlist — pending approval",waitlistApproved:"Beta member",waitlistNote:"You are on the Beta waitlist. Downloads, comments and AI create unlock after admin approval.",haveAccount:"I already have an account",loginRequired:"Log in to download",loginRequiredNote:"Beta waitlist: create an account to join the waitlist. Downloads unlock after admin approval.",agreeA:"I agree to the ",agreeAnd:" and ",agreeB:".",downloading:"Preparing download…",downloadFail:"Download failed: ",comments:"Comments",commentEmpty:"No comments yet. Be the first!",commentPlaceholder:"Write a comment…",commentPost:"Post comment",commentLogin:"Log in to comment",commentPosting:"Posting…",commentFail:"Comment failed: ",commentDelete:"Delete",commentCount:"{n} comments",
+ commentLoginNote:"Create an account to join the Beta waitlist. You can post comments after admin approval.",
  categories:{transport:"Transport",food:"Food",street:"Street",culture:"Culture",buildings:"Buildings",convenience:"Convenience store",campus:"Campus",furniture:"Furniture","convenience-store":"Convenience store"},
  themes:{"cha-chaan-teng":"Cha chaan teng","convenience-store":"Convenience store",transport:"Transport",street:"Street",bakery:"Bakery","yum-cha":"Yum cha",culture:"Culture",festivals:"Festivals",housing:"Public housing life","street-food":"Street food",emergency:"Emergency services",campus:"Campus",food:"Food",furniture:"Furniture",mtr:"MTR",science:"Science"},
  authors:{"Muse (procedural)":"Muse (procedural)","Muse (procedural from Routing photos)":"Muse (procedural, from Routing photos)","Routing":"Routing"},
@@ -174,6 +175,7 @@ const I18N={
  share:"分享",shareAsset:"分享呢件資產",shareSite:"分享呢個網站",copyLink:"複製連結",copied:"已複製連結",igCopied:"已複製連結，貼去 Instagram 就得",copyFail:"複製失敗，請手動複製連結",moreShare:"更多",submit:"提交",login:"登入",logout:"登出",adminLink:"管理",submitTitle:"提交 3D 資產",submitNote:"提交會先經審核才公開。只可上載你自己製作或有權分享的模型。",
  fName:"名稱（英文）",fTitleZh:"名稱（中文）",fCategory:"類別",fThemes:"主題",fDesc:"描述",fTags:"標籤（逗號分隔）",fAuthor:"作者",fLicence:"授權",fModel:"GLB 模型檔案（最大 20MB）",fPreview:"預覽圖 JPG/PNG/WebP（最大 5MB，可選）",
  submitSend:"提交審核",submitting:"上載中…",submitOk:"已提交！審核後會公開。",submitFail:"提交失敗：",terms:"服務條款",privacy:"私隱政策",createAccount:"加入 Beta waitlist",waitlistPending:"Beta waitlist 審核中",waitlistApproved:"Beta 會員",waitlistNote:"你已加入 Beta waitlist。管理員批准後先可以用下載、留言同 AI 整物件。",haveAccount:"我已有帳戶",loginRequired:"登入先可以下載",loginRequiredNote:"Beta waitlist：建立帳戶加入等候名單，管理員批准後先可以下載。",agreeA:"我同意",agreeAnd:"及",agreeB:"。",downloading:"準備下載中…",downloadFail:"下載失敗：",comments:"留言",commentEmpty:"未有留言，做第一個！",commentPlaceholder:"寫低你嘅留言…",commentPost:"發表留言",commentLogin:"登入先可以留言",commentPosting:"發表中…",commentFail:"留言失敗：",commentDelete:"刪除",commentCount:"{n} 則留言",
+ commentLoginNote:"建立帳戶加入 Beta 等候名單，管理員批准後就可以發表留言。",
  categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建築",convenience:"便利店",campus:"校園",furniture:"傢俬","convenience-store":"便利店"},
  themes:{"cha-chaan-teng":"茶餐廳","convenience-store":"便利店",transport:"交通",street:"街道",bakery:"麵包店","yum-cha":"飲茶",culture:"文化",festivals:"節慶",housing:"屋邨生活","street-food":"街頭小食",emergency:"緊急服務",campus:"校園",food:"食物",furniture:"傢俬",mtr:"港鐵",science:"科學"},
  authors:{"Muse (procedural)":"Muse（程序生成）","Muse (procedural from Routing photos)":"Muse（按 Routing 照片程序生成）","Routing":"Routing"},
@@ -237,6 +239,7 @@ const I18N={
  share:"分享",shareAsset:"分享这件资产",shareSite:"分享这个网站",copyLink:"复制链接",copied:"已复制链接",igCopied:"已复制链接，贴到 Instagram 即可",copyFail:"复制失败，请手动复制链接",moreShare:"更多",submit:"提交",login:"登录",logout:"登出",adminLink:"管理",submitTitle:"提交 3D 资产",submitNote:"提交会先经审核才公开。只可上传你自己制作或有权分享的模型。",
  fName:"名称（英文）",fTitleZh:"名称（中文）",fCategory:"类别",fThemes:"主题",fDesc:"描述",fTags:"标签（逗号分隔）",fAuthor:"作者",fLicence:"授权",fModel:"GLB 模型文件（最大 20MB）",fPreview:"预览图 JPG/PNG/WebP（最大 5MB，可选）",
  submitSend:"提交审核",submitting:"上传中…",submitOk:"已提交！审核后会公开。",submitFail:"提交失败：",terms:"服务条款",privacy:"隐私政策",createAccount:"加入 Beta waitlist",waitlistPending:"Beta waitlist 审核中",waitlistApproved:"Beta 会员",waitlistNote:"你已加入 Beta waitlist。管理员批准后才可使用下载、留言和 AI 做物件。",haveAccount:"我已有账户",loginRequired:"登录后才可下载",loginRequiredNote:"Beta waitlist：创建账户加入等候名单，管理员批准后才可下载。",agreeA:"我同意",agreeAnd:"及",agreeB:"。",downloading:"准备下载中…",downloadFail:"下载失败：",comments:"留言",commentEmpty:"暂无留言，来做第一个！",commentPlaceholder:"写下你的留言…",commentPost:"发表留言",commentLogin:"登录后才可留言",commentPosting:"发表中…",commentFail:"留言失败：",commentDelete:"删除",commentCount:"{n} 条留言",
+ commentLoginNote:"创建账户加入 Beta 等候名单，管理员批准后即可发表留言。",
  categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建筑",convenience:"便利店",campus:"校园",furniture:"家具","convenience-store":"便利店"},
  themes:{"cha-chaan-teng":"茶餐厅","convenience-store":"便利店",transport:"交通",street:"街道",bakery:"面包店","yum-cha":"饮茶",culture:"文化",festivals:"节庆",housing:"屋邨生活","street-food":"街头小食",emergency:"应急服务",campus:"校园",food:"食物",furniture:"家具",mtr:"港铁",science:"科学"},
  authors:{"Muse (procedural)":"Muse（程序生成）","Muse (procedural from Routing photos)":"Muse（按 Routing 照片程序生成）","Routing":"Routing"},
@@ -549,17 +552,17 @@ async function loadComments(id,offset=0){
 function bindComments(id){
   const d=t();
   const loginBtn=document.getElementById("commentLoginBtn");
-  if(loginBtn)loginBtn.addEventListener("click",()=>openAuthModal());
+  if(loginBtn)loginBtn.addEventListener("click",()=>openAuthModal({comment:true}));
   const postBtn=document.getElementById("commentPostBtn");
   if(postBtn)postBtn.addEventListener("click",async()=>{
     const ta=document.getElementById("commentBody");const msg=document.getElementById("commentMsg");
     const body=ta.value.trim();if(!body)return;
     const tok=authGet("hk3d-admin-kind")==="authgear"?(authGet("hk3d-access")||adminToken()):"";
-    if(!tok){openAuthModal();return;}
+    if(!tok){openAuthModal({comment:true});return;}
     postBtn.disabled=true;if(msg)msg.textContent=d.commentPosting;
     try{
       const r=await fetch(API+"/api/v1/objects/"+id+"/comments",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+tok},body:JSON.stringify({body:body})});
-      if(r.status===401){openAuthModal();return;}
+      if(r.status===401){openAuthModal({comment:true});return;}
       if(r.status===403){if(msg)msg.textContent=d.waitlistNote;return;}
       if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||("HTTP "+r.status));}
       ta.value="";if(msg)msg.textContent="";await loadComments(id);
@@ -606,13 +609,13 @@ function openSubmit(){
   const d=t();
   submitBox.innerHTML='<h2>'+esc(d.submitTitle)+'</h2><p class="en">'+esc(d.submitNote)+'</p>'
   +'<form class="form" id="submitForm">'
-  +'<label>'+esc(d.fName)+' *</label><input type="text" name="name" required maxlength="200">'
-  +'<label>'+esc(d.fTitleZh)+' *</label><input type="text" name="title_zh" required maxlength="200">'
+  +'<label for="submit-name">'+esc(d.fName)+' *</label><input type="text" id="submit-name" name="name" required maxlength="200">'
+  +'<label for="submit-title-zh">'+esc(d.fTitleZh)+' *</label><input type="text" id="submit-title-zh" name="title_zh" required maxlength="200">'
   +'<label>'+esc(d.fCategory)+'</label><select name="category">'+cats.map(c=>'<option value="'+esc(c)+'">'+esc(catLabel(c))+'</option>').join("")+'</select>'
   +'<label>'+esc(d.fThemes)+'</label><div class="checks">'+themesList.map(x=>'<label><input type="checkbox" name="theme" value="'+esc(x.theme)+'">'+esc(themeLabel(x.theme))+'</label>').join("")+'</div>'
   +'<label>'+esc(d.fDesc)+'</label><textarea name="description" rows="3" maxlength="2000"></textarea>'
   +'<label>'+esc(d.fTags)+'</label><input type="text" name="tags" maxlength="500">'
-  +'<label>'+esc(d.fAuthor)+' *</label><input type="text" name="author" required maxlength="200">'
+  +'<label for="submit-author">'+esc(d.fAuthor)+' *</label><input type="text" id="submit-author" name="author" required maxlength="200">'
   +'<label>'+esc(d.fLicence)+'</label><select name="licence">'+LICENCES.map(l=>'<option>'+esc(l)+'</option>').join("")+'</select>'
   +'<label>'+esc(d.fModel)+' *</label><input type="file" name="model" accept=".glb,model/gltf-binary" required>'
   +'<label>'+esc(d.fPreview)+'</label><input type="file" name="preview" accept="image/jpeg,image/png,image/webp">'
@@ -791,12 +794,12 @@ function authUser(){
 }
 
 const CONSENT_VERSION="2026-12-19";
-function openAuthModal(pending){
+function openAuthModal({comment=false,download}={}){
   const d=t();
-  if(pending)try{sessionStorage.setItem("hk3d-pending-download",JSON.stringify(pending));}catch(e){}
+  if(download)try{sessionStorage.setItem("hk3d-pending-download",JSON.stringify(download));}catch(e){}
   let agreed=false;
   try{const c=JSON.parse(localStorage.getItem("hk3d-consent")||"null");agreed=!!(c&&c.version===CONSENT_VERSION);}catch(e){}
-  authBox.innerHTML='<h2>'+esc(d.loginRequired)+'</h2><p class="en">'+esc(d.loginRequiredNote)+'</p>'
+  authBox.innerHTML='<h2>'+esc(comment?d.commentLogin:d.loginRequired)+'</h2><p class="en">'+esc(comment?d.commentLoginNote:d.loginRequiredNote)+'</p>'
    +'<label class="agree"><input type="checkbox" id="agreeBox"'+(agreed?" checked":"")+'><span>'+esc(d.agreeA)
    +'<a href="/terms?lang='+lang+'" target="_blank" rel="noopener" style="color:#2563eb">'+esc(d.terms)+'</a>'+esc(d.agreeAnd)
    +'<a href="/privacy?lang='+lang+'" target="_blank" rel="noopener" style="color:#2563eb">'+esc(d.privacy)+'</a>'+esc(d.agreeB)+'</span></label>'
@@ -819,12 +822,12 @@ authModal.addEventListener("click",e=>{if(e.target===authModal){authModal.style.
 async function downloadAsset(id,format){
   const d=t();const msg=document.getElementById("dlMsg");
   const tok=authGet("hk3d-admin-kind")==="authgear"?(authGet("hk3d-access")||adminToken()):"";
-  if(!tok||!authUser()){openAuthModal({id,format});return;}
+  if(!tok||!authUser()){openAuthModal({download:{id,format}});return;}
   if(msg)msg.textContent=d.downloading;
   try{
     const r=await fetch(API+"/api/objects/"+id+"/download?format="+encodeURIComponent(format),
       {headers:{Authorization:"Bearer "+tok}});
-    if(r.status===401){openAuthModal({id,format});return;}
+    if(r.status===401){openAuthModal({download:{id,format}});return;}
     if(r.status===403){if(msg)msg.textContent=d.waitlistNote;else alert(d.waitlistNote);return;}
     if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||("HTTP "+r.status));}
     const blob=await r.blob();
