@@ -70,6 +70,56 @@ test("site pages, locale, sitemap, robots and redirects", async () => {
   await request("/not-a-page", 404);
 });
 
+test("live catalog SEO covers every object and category in all three languages", async () => {
+  const { objects } = await data("/api/objects", 200);
+  assert.ok(objects.length >= 201, "production catalog is populated");
+  const sitemap = await request("/sitemap.xml", 200);
+  assert.match(sitemap.headers.get("cache-control"), /public.*s-maxage/);
+  const xml = await sitemap.text();
+  const locations = new Set([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, loc]) => loc));
+  const categories = [...new Set(objects.map(object => object.category).filter(Boolean))];
+  for (const path of ["/", ...objects.map(object => "/objects/" + object.id), ...categories.map(category => "/category/" + encodeURIComponent(category))]) {
+    for (const suffix of ["", "?lang=zh-Hant", "?lang=zh-Hans"]) {
+      assert.ok(locations.has(canonical + path + suffix), "missing sitemap entry: " + path + suffix);
+    }
+  }
+  assert.doesNotMatch(xml, /workers\.dev|\?object=/);
+
+  const object = objects.find(object => object.thumbnail_url && object.category);
+  const path = "/objects/" + object.id;
+  for (const [lang, suffix] of [["en", ""], ["zh-Hant", "?lang=zh-Hant"], ["zh-Hans", "?lang=zh-Hans"]]) {
+    const page = await request(path + suffix, 200);
+    assert.match(page.headers.get("cache-control"), /public.*s-maxage/);
+    const html = await page.text();
+    assert.ok(html.includes('<html lang="' + lang + '">'));
+    assert.ok(html.includes('<link rel="canonical" href="' + canonical + path + suffix + '">'));
+    assert.ok(html.includes('<meta property="og:url" content="' + canonical + path + suffix + '">'));
+    assert.match(html, /<h1>[^<]+<\/h1>/);
+    assert.match(html, /"@type":"3DModel"/);
+    assert.match(html, /"@type":"BreadcrumbList"/);
+    for (const [alternateLang, alternate] of [["en", ""], ["zh-Hant", "?lang=zh-Hant"], ["zh-Hans", "?lang=zh-Hans"], ["x-default", ""]]) {
+      assert.ok(html.includes('hreflang="' + alternateLang + '" href="' + canonical + path + alternate + '"'));
+    }
+    const image = html.match(/<meta property="og:image" content="([^"]+)">/)[1];
+    assert.equal(new URL(image).origin, canonical);
+    assert.equal(new URL(image).pathname, new URL(object.thumbnail_url).pathname);
+    assert.ok(html.includes('<meta name="twitter:image" content="' + image + '">'));
+    if (!suffix) {
+      const asset = await request(new URL(image).pathname + new URL(image.replaceAll("&amp;", "&")).search, 200, { method: "HEAD" });
+      assert.match(asset.headers.get("content-type"), /^image\//);
+      assert.match(asset.headers.get("cache-control"), /public.*max-age/);
+    }
+  }
+  const legacy = await (await request("/?object=" + object.id + "&lang=zh-Hant", 200)).text();
+  assert.ok(legacy.includes('<link rel="canonical" href="' + canonical + path + '?lang=zh-Hant">'));
+  const category = await (await request("/category/" + encodeURIComponent(object.category), 200)).text();
+  assert.match(category, /"@type":"ItemList"/);
+  assert.ok(category.includes('<a href="' + path + '">'));
+  assert.match(await (await request("/", 200)).text(), /"@type":"Dataset"/);
+  await request("/objects/" + missing, 404);
+  await request("/category/does-not-exist", 404);
+});
+
 test("creator resolves a zero coin count to zero parts", async () => {
   const html = await (await request("/create", 200)).text();
   const resolve = html.match(/^function resolveSpec\(spec\)\{[\s\S]*?^\}/m)?.[0];

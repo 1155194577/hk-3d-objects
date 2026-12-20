@@ -53,6 +53,7 @@ through the `API` service binding. The API uses D1, private R2 and Workers AI.
 With an authenticated Wrangler CLI:
 
 ```sh
+npm ci --prefix web
 wrangler d1 execute hk-3d-objects --remote --file api/schema.sql --config api/wrangler.jsonc
 wrangler deploy --config api/wrangler.jsonc
 wrangler deploy --config web/wrangler.jsonc
@@ -83,8 +84,13 @@ workers for gated downloads from that host.
 
 ## End-to-end tests
 
+The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`.
+Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing
+`/?object=<id>` links still work and advertise the new canonical URL.
+The sitemap at `/sitemap.xml` is generated from the live catalog.
+
 ```sh
-node --test tests/e2e.mjs
+node --test tests/seo.mjs tests/e2e.mjs
 ```
 
 The suite defaults to the deployed custom domain (`HK3D_BASE_URL` overrides

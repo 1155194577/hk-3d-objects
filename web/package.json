@@ -1,0 +1,8 @@
+{
+  "name": "hk-3d-objects-web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "opencc-js": "1.4.2"
+  }
+}
