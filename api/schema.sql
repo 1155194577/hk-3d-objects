@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS objects (
   licence TEXT DEFAULT '',
   model_url TEXT NOT NULL,
   thumbnail_url TEXT DEFAULT '',
+  source_spec TEXT,
   created_at TEXT DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
@@ -20,6 +21,7 @@ CREATE TABLE IF NOT EXISTS submissions (
   themes TEXT DEFAULT '', description TEXT DEFAULT '', tags TEXT DEFAULT '',
   author TEXT DEFAULT '', licence TEXT DEFAULT '',
   model_key TEXT NOT NULL, preview_key TEXT DEFAULT '',
+  source_spec TEXT,
   status TEXT DEFAULT 'pending', object_id INTEGER,
   ip_hash TEXT DEFAULT '', ai_classification TEXT DEFAULT '',
   preview_status TEXT DEFAULT 'pending', preview_flag TEXT DEFAULT '',

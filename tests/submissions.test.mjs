@@ -183,6 +183,23 @@ test("review invalidates publication if a reviewer changes photo status during t
   assert.equal((await json(await f.review(id,"approve"),200)).thumbnail_url,"");
 });
 
+test("multipart source specs are validated and published only after approval",async t=>{
+  const f = fixture(t);
+  const submission = form();
+  submission.set("source_spec","[]");
+  assert.match((await json(await f.submit(submission),400)).error,/source_spec/);
+  const spec = {version:2,name:"Fixture",parts:[{type:"box"}]};
+  submission.set("source_spec",JSON.stringify(spec));
+  submission.append("source_spec",JSON.stringify(spec));
+  assert.match((await json(await f.submit(submission),400)).error,/duplicate source_spec/);
+  submission.set("source_spec",JSON.stringify(spec));
+  const { id } = await json(await f.submit(submission),201);
+  assert.equal(count(f,"objects"),0);
+  const { object_id } = await json(await f.review(id,"approve"),200);
+  const object = await json(await f.request("/api/v1/objects/"+object_id),200);
+  assert.deepEqual(JSON.parse(object.source_spec),spec);
+});
+
 test("API rolls back partial R2 writes and failed D1 upload/publication without dropping pending media",async t=>{
   const f = fixture(t);
   f.state.failPut=2;
