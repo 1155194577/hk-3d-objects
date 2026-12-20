@@ -3518,17 +3518,19 @@ export default { async fetch(request,env,ctx){
     url.pathname==="/openapi.json"||url.pathname.startsWith("/media/"))return env.API.fetch(request);
  if(PREVIEW_PATH.test(url.pathname)){
    if(request.method!=="GET"&&request.method!=="HEAD")return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
+   const upstream=new URL(url.pathname+url.search,previewOrigin);
+   const fallback=()=>new Response(null,{status:302,headers:{Location:upstream.href,"Cache-Control":"public, max-age=300"}});
    try{
-     const upstream=new URL(url.pathname+url.search,previewOrigin);
-     const response=await fetch(upstream,{method:request.method,redirect:"error",cf:{cacheEverything:true,cacheTtlByStatus:{"200-299":86400,"300-599":0}}});
+     const response=await fetch(upstream,{method:request.method,redirect:"manual"});
      const type=response.headers.get("Content-Type");
-     if(!response.ok||!type?.startsWith("image/"))return new Response(null,{status:response.status>=500?502:404});
+     if(response.status>=500||(response.status>=300&&response.status<400))return fallback();
+     if(!response.ok||!type?.startsWith("image/"))return new Response(null,{status:404});
      const headers=new Headers({"Content-Type":type,"Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"});
      for(const name of ["Content-Length","ETag","Last-Modified"]){
        if(response.headers.has(name))headers.set(name,response.headers.get(name));
      }
      return new Response(response.body,{headers});
-   }catch{return new Response(null,{status:502});}
+   }catch{return fallback();}
  }
  if(url.pathname==="/go"||url.pathname.startsWith("/go/")){
    const parts=url.pathname.split("/").filter(Boolean);

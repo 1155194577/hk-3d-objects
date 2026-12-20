@@ -105,9 +105,14 @@ test("live catalog SEO covers every object and category in all three languages",
     assert.equal(new URL(image).pathname, new URL(object.thumbnail_url).pathname);
     assert.ok(html.includes('<meta name="twitter:image" content="' + image + '">'));
     if (!suffix) {
-      const asset = await request(new URL(image).pathname + new URL(image.replaceAll("&amp;", "&")).search, 200, { method: "HEAD" });
+      const preview = new URL(image.replaceAll("&amp;", "&"));
+      const asset = await request(preview.pathname + preview.search, 200, { method: "HEAD", redirect: "follow" });
       assert.match(asset.headers.get("content-type"), /^image\//);
-      assert.match(asset.headers.get("cache-control"), /public.*max-age/);
+      if (asset.redirected) {
+        assert.equal(asset.url, object.thumbnail_url);
+        const redirect = await request(preview.pathname + preview.search, 302, { method: "HEAD" });
+        assert.match(redirect.headers.get("cache-control"), /public.*max-age/);
+      } else assert.match(asset.headers.get("cache-control"), /public.*max-age/);
     }
   }
   const legacy = await (await request("/?object=" + object.id + "&lang=zh-Hant", 200)).text();
