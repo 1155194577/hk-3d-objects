@@ -841,13 +841,21 @@ function b64ToBuf(s) {
 }
 async function fetchGlbUrl(rawUrl) {
   let u; try { u = new URL(rawUrl); } catch { throw new Error("glb_url is not a valid URL"); }
-  if (u.protocol !== "https:") throw new Error("glb_url must be https");
-  const host = u.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") ||
-      /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.includes(":"))
-    throw new Error("glb_url host not allowed");
-  const r = await fetch(u.toString(), { redirect: "follow" });
+  let r;
+  for (let redirects = 0; ; redirects++) {
+    if (u.protocol !== "https:") throw new Error("glb_url must be https");
+    const host = u.hostname.toLowerCase().replace(/\.$/, "");
+    if (host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") ||
+        /^(127\.|10\.|192\.168\.|169\.254\.|0\.)/.test(host) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.includes(":"))
+      throw new Error("glb_url host not allowed");
+    r = await fetch(u, { redirect: "manual" });
+    const location = r.headers.get("location");
+    if (![301, 302, 303, 307, 308].includes(r.status) || !location) break;
+    await r.body?.cancel();
+    if (redirects >= 5) throw new Error("too many glb_url redirects");
+    u = new URL(location, u);
+  }
   if (!r.ok) throw new Error("fetching glb_url failed: HTTP " + r.status);
   const len = Number(r.headers.get("content-length") || 0);
   if (len > MAX_GLB) throw new Error("GLB too large (max 20MB)");
