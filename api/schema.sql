@@ -26,3 +26,14 @@ CREATE TABLE IF NOT EXISTS submissions (
   created_at TEXT DEFAULT CURRENT_TIMESTAMP, reviewed_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_submissions_status ON submissions(status);
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  object_id INTEGER NOT NULL,
+  user_sub TEXT,
+  author_name TEXT,
+  body TEXT NOT NULL,
+  ip_hash TEXT,
+  status TEXT DEFAULT 'visible',
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_comments_object ON comments(object_id,status,id);

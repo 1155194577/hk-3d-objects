@@ -64,8 +64,22 @@ administration. To enable account features, configure `AUTHGEAR_ISSUER`,
 `https://hk3d.johnny-co.tech/admin` as an allowed redirect URI in Authgear.
 Without those settings, public reads and submissions work but sign-in is
 disabled. Set `AUTHGEAR_WEBHOOK_SECRET` and email credentials separately if
-welcome emails are needed. The archive includes no existing catalog or model
-bucket export; a fresh database has no catalog entries.
+welcome emails are needed.
+
+### Import the public catalog
+
+After applying `api/schema.sql`, run `node scripts/import-from-api.mjs`
+with `CLOUDFLARE_ACCOUNT_ID`, `HK3D_D1_DATABASE_ID`, and
+`CLOUDFLARE_API_TOKEN` in the environment. The script reads the original
+public API at fewer than 60 requests per minute, upserts catalog rows with
+their original IDs, and inserts public comments without private account
+identifiers. Themes are derived from the imported object records. The
+source wins on object-ID conflicts, so only run the importer on a database
+intended to track that catalog.
+
+Imported model and thumbnail URLs stay on the source asset host and retain
+their attribution and licence metadata. Set `LINKED_ASSET_ORIGIN` on both
+workers for gated downloads from that host.
 
 ## End-to-end tests
 
@@ -78,7 +92,9 @@ it). Set `HK3D_ADMIN_TOKEN` in the environment to run write checks against a
 deployment where temporary fixtures are allowed; the suite cleans up the
 records it creates. Set `HK3D_PLAYWRIGHT_MODULE` to the installed Playwright
 module entry point and, optionally, `HK3D_CHROME` to a system Chrome executable
-to exercise the gallery and save screenshots under `artifacts/`.
+to exercise the gallery and save screenshots under `artifacts/`. Set
+`HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also verify its viewer and
+download.
 
 ## Licence
 

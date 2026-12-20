@@ -5,10 +5,12 @@ import { once } from "node:events";
 import { mkdir } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 const origin = new URL(process.env.HK3D_BASE_URL || "https://hk3d.johnny-co.tech").origin;
 const canonical = process.env.HK3D_CANONICAL_ORIGIN || origin;
 const admin = process.env.HK3D_ADMIN_TOKEN;
+const linkedId = process.env.HK3D_LINKED_OBJECT_ID;
 const api = "/api/v1";
 const missing = 9007199254740991;
 let rpcId = 0;
@@ -66,6 +68,15 @@ test("site pages, locale, sitemap, robots and redirects", async () => {
   assert.equal(new URL(go.headers.get("location")).searchParams.get("utm_source"), "direct");
   await request("/go/invalid", 404);
   await request("/not-a-page", 404);
+});
+
+test("creator resolves a zero coin count to zero parts", async () => {
+  const html = await (await request("/create", 200)).text();
+  const resolve = html.match(/^function resolveSpec\(spec\)\{[\s\S]*?^\}/m)?.[0];
+  assert.ok(resolve);
+  const evaluate = runInNewContext(resolve + "\nresolveSpec", { clamp: (value, min, max) => Math.max(min, Math.min(max, value)) });
+  const spec = { parameters: [{ key: "coin_count", value: 0 }], parts: [{ repeat: { count_param: "coin_count" } }] };
+  assert.equal(evaluate(spec).length, 0);
 });
 
 test("REST discovery, CORS, public reads, validation and authorization", async () => {
@@ -195,6 +206,9 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   if ((await next.json()).pagination.has_more) assert.match(next.headers.get("link"), /offset=1/);
   const offset = await data(api + "/objects?limit=1&offset=1&q=" + encodeURIComponent(name), 200);
   assert.deepEqual(offset.objects, []);
+  const filtered = await request(api + "/objects?limit=1&offset=1&category=street&theme=e2e&q=" + encodeURIComponent(name), 200);
+  const previous = new URL(filtered.headers.get("link").match(/^<([^>]+)>; rel="prev"$/)[1]);
+  assert.deepEqual(Object.fromEntries(previous.searchParams), { limit: "1", offset: "0", category: "street", theme: "e2e", q: name });
   assert.ok((await data(api + "/search?q=taxi", 200)).objects.some(o => o.id === created.id));
   assert.ok((await data(api + "/themes", 200)).themes.some(x => x.theme === "e2e"));
   assert.equal((await tool("get_object", { id: created.id })).id, created.id);
@@ -206,6 +220,14 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   await request(path + "/comments", 409, post({ body: name }, admin));
   assert.equal((await tool("list_comments", { object_id: created.id })).comments[0].id, comment.id);
   assert.equal((await data(path + "/comments", 200)).comments[0].body, name);
+  const newer = (await data(path + "/comments", 201, post({ body: name + " later" }, admin))).comment;
+  const newerPath = `${created.id}/comments/${newer.id}`;
+  ids.comments.add(newerPath);
+  const firstCommentPage = await data(path + "/comments?order=newest&limit=1", 200);
+  assert.equal(firstCommentPage.comments[0].id, newer.id);
+  assert.equal((await data(path + "/comments?order=newest&limit=1&offset=" + firstCommentPage.pagination.next_offset, 200)).comments[0].id, comment.id);
+  await request(api + "/objects/" + newerPath, 200, authed("DELETE"));
+  ids.comments.delete(newerPath);
   await request(api + "/objects/" + commentPath, 200, authed("DELETE"));
   ids.comments.delete(commentPath);
   assert.deepEqual((await data(path + "/comments", 200)).comments, []);
@@ -228,8 +250,15 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   assert.equal((await data(queue + "/preview/reject", 200, post({}, admin))).preview_status, "rejected");
   assert.equal((await data(queue + "/preview/approve", 200, post({}, admin))).preview_status, "approved");
   assert.ok((await data(queue + "/classify", 200, post({}, admin))).ai);
-  const approved = await data(queue + "/approve", 200, post({}, admin));
-  ids.objects.add(approved.object_id);
+  const approvals = await Promise.all([1, 2].map(() => fetch(origin + queue + "/approve", {
+    method: "POST", headers: { Authorization: "Bearer " + admin }, signal: AbortSignal.timeout(40_000),
+  })));
+  const approvedObjects = await Promise.all(approvals.filter(r => r.ok).map(r => r.json()));
+  for (const obj of approvedObjects) ids.objects.add(obj.object_id);
+  assert.deepEqual(approvals.map(r => r.status).sort(), [200, 409]);
+  const [approved] = approvedObjects;
+  const approvedQueue = await data(api + "/submissions?status=approved", 200, { token: admin });
+  assert.equal(approvedQueue.submissions.find(x => x.id === pending.id).object_id, approved.object_id);
   assert.equal(approved.model_url, canonical + modelPath);
   await request(queue + "/approve", 409, post({}, admin));
   const head = await request(modelPath, 200, { method: "HEAD" });
@@ -245,6 +274,13 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
   assert.deepEqual(Buffer.from(await glb.arrayBuffer()), model);
   await request(download + "?format=zip", 400, { token: admin });
   await request(download + "?format=usdz", 404, { token: admin });
+  if (linkedId) {
+    const route = api + "/objects/" + linkedId + "/download?format=glb";
+    await request(route, 401);
+    const linked = await request(route, 200, { token: admin });
+    assert.match(linked.headers.get("content-disposition"), /attachment; filename=".*\.glb"/);
+    assert.equal(Buffer.from(await linked.arrayBuffer()).subarray(0, 4).toString(), "glTF");
+  }
 
   const replacement = new FormData();
   replacement.set("model", file(model, "model/gltf-binary"), "new.glb");
@@ -284,6 +320,14 @@ test("live admin CRUD, REST and MCP uploads, review, R2 files and comments", { s
       await page.screenshot({ path: new URL("search.png", screenshotDir).pathname });
       await page.locator("#submitOpen").click();
       await page.locator("#submitForm").waitFor();
+      if (linkedId) {
+        const linked = await data(api + "/objects/" + linkedId, 200);
+        assert.equal((await page.goto(origin + "/?lang=en&object=" + linkedId)).status(), 200);
+        await page.waitForFunction(() => document.querySelector("model-viewer")?.loaded, { timeout: 25_000 });
+        assert.equal(await page.locator("model-viewer").getAttribute("src"), linked.model_url);
+        await page.getByRole("button", { name: "Download GLB", exact: true }).waitFor();
+        await page.screenshot({ path: new URL("imported-model.png", screenshotDir).pathname });
+      }
       assert.deepEqual(failures, []);
     } finally {
       await chrome.close();
