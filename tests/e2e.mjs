@@ -81,6 +81,17 @@ test("creator resolves a zero coin count to zero parts", async () => {
   assert.equal(evaluate(spec).length, 0);
 });
 
+test("vibe serves the studio title in each locale", async () => {
+  for(const [locale,title] of [
+    ["en","Design a Hong Kong object"],
+    ["zh-Hant","設計你的香港物件"],
+    ["zh-Hans","设计你的香港物件"],
+  ]){
+    const html=await (await request("/vibe?lang="+locale,200)).text();
+    assert.ok(html.includes("<title>"+title+" · HK3D</title>"));
+  }
+});
+
 const vibeSpec = {
   name: "Kowloon night sign", name_zh: "九龍招牌", category: "street",
   parameters: [{key:"height", type:"number", label:"高度", label_en:"Height", value:2, min:1, max:4, step:0.1}],
@@ -354,6 +365,20 @@ test("vibe browser studio on desktop and mobile with stubbed member AI and uploa
     const mobile=await chrome.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
     assert.equal((await mobile.goto(origin+"/vibe?lang=zh-Hans")).status(),200);
     await mobile.locator("#view canvas").waitFor();
+    assert.equal(await mobile.title(),"设计你的香港物件 · HK3D");
+    assert.equal(await mobile.locator("#badge").textContent(),"红色小巴牌 · 入门模型");
+    for(const name of ["红色小巴牌","霓虹招牌","宝箱","鸡蛋仔摊","绿色电车","维他奶"]){
+      await mobile.getByRole("button",{name,exact:true}).tap();
+      assert.equal(await mobile.locator("#badge").textContent(),name+" · 入门模型");
+    }
+    await mobile.getByRole("button",{name:"EN",exact:true}).tap();
+    assert.equal(await mobile.title(),"Design a Hong Kong object · HK3D");
+    assert.equal(await mobile.locator("#badge").textContent(),"Vitasoy bottle · Starter model");
+    await mobile.getByRole("button",{name:"繁體",exact:true}).tap();
+    assert.equal(await mobile.title(),"設計你的香港物件 · HK3D");
+    assert.equal(await mobile.locator("#badge").textContent(),"維他奶 · 入門模型");
+    await mobile.getByRole("button",{name:"簡體",exact:true}).tap();
+    assert.equal(await mobile.locator("#badge").textContent(),"维他奶 · 入门模型");
     await mobile.getByRole("button",{name:"霓虹招牌",exact:true}).tap();
     await mobile.getByRole("button",{name:"繁體",exact:true}).tap();
     assert.equal(await mobile.locator("html").getAttribute("lang"),"zh-Hant");

@@ -1531,12 +1531,13 @@ curl "https://hk-3d-objects-api.taigu3103.workers.dev/api/v1/objects/239/comment
 <script>document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",async function(){var t=document.getElementById(b.dataset.copy).innerText;try{await navigator.clipboard.writeText(t);b.textContent="已複製 ✓";}catch(e){b.textContent="複製失敗";}setTimeout(function(){b.textContent="複製";},2000);});});<\/script>
 </main></body></html>`;
 
+const VIBE_HEADINGS = {en:"Design a Hong Kong object","zh-Hant":"設計你的香港物件","zh-Hans":"设计你的香港物件"};
 const CREATE_HTML = `<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>講一句，整件香港物件出嚟</title>
+<title>${VIBE_HEADINGS["zh-Hant"]} · HK3D</title>
 <meta name="description" content="用一句說話生成香港 3D 物件，調整到滿意，再提交到香港 3D 資產資料庫審核。">
 <style>
 :root{--blue:#174dde;--ink:#14223c;--mut:#4d607c;--line:#d9e2ee;--bg:#f2f5fa}
@@ -2419,9 +2420,9 @@ $("gateSignup").addEventListener("click",()=>gateLogin("signup"));
 $("gateClose").onclick=()=>{$("gate").style.display="none";};
 
 const studioLabels = {
-  en:["Creation studio","Design a Hong Kong object","Starter models","Model parts","Add","Select a part in the viewport or list.","Dimensions","Width","Height","Depth","Position","Color","Material","Delete part","Model settings","Undo","Redo","Fit view","Visual review","New model","Edit model","Starter model","AI draft","Generating…","Reviewing views","Corrections applied","No changes needed","Review unavailable. Your model is unchanged.","Download or submission could not be prepared.","Sign in for AI","Close","Visual review complete","Review limit reached"],
-  "zh-Hant":["創作工作室","設計你的香港物件","入門模型","模型零件","新增","點擊模型或清單以選擇零件。","尺寸","寬度","高度","深度","位置","顏色","材質","刪除零件","模型設定","復原","重做","重設視角","視覺檢查","新模型","修改模型","入門模型","AI 草稿","生成中…","檢查視角","已套用修正","毋須修改","暫時無法檢查，模型保持不變。","未能準備下載或投稿。","登入以使用 AI","關閉","視覺檢查完成","已達檢查次數上限"],
-  "zh-Hans":["创作工作室","设计你的香港物件","入门模型","模型零件","新增","点击模型或列表以选择零件。","尺寸","宽度","高度","深度","位置","颜色","材质","删除零件","模型设置","撤销","重做","重置视角","视觉检查","新模型","修改模型","入门模型","AI 草稿","生成中…","检查视角","已应用修正","无需修改","暂时无法检查，模型保持不变。","无法准备下载或投稿。","登录以使用 AI","关闭","视觉检查完成","已达检查次数上限"]
+  en:["Creation studio","${VIBE_HEADINGS["en"]}","Starter models","Model parts","Add","Select a part in the viewport or list.","Dimensions","Width","Height","Depth","Position","Color","Material","Delete part","Model settings","Undo","Redo","Fit view","Visual review","New model","Edit model","Starter model","AI draft","Generating…","Reviewing views","Corrections applied","No changes needed","Review unavailable. Your model is unchanged.","Download or submission could not be prepared.","Sign in for AI","Close","Visual review complete","Review limit reached"],
+  "zh-Hant":["創作工作室","${VIBE_HEADINGS["zh-Hant"]}","入門模型","模型零件","新增","點擊模型或清單以選擇零件。","尺寸","寬度","高度","深度","位置","顏色","材質","刪除零件","模型設定","復原","重做","重設視角","視覺檢查","新模型","修改模型","入門模型","AI 草稿","生成中…","檢查視角","已套用修正","毋須修改","暫時無法檢查，模型保持不變。","未能準備下載或投稿。","登入以使用 AI","關閉","視覺檢查完成","已達檢查次數上限"],
+  "zh-Hans":["创作工作室","${VIBE_HEADINGS["zh-Hans"]}","入门模型","模型零件","新增","点击模型或列表以选择零件。","尺寸","宽度","高度","深度","位置","颜色","材质","删除零件","模型设置","撤销","重做","重置视角","视觉检查","新模型","修改模型","入门模型","AI 草稿","生成中…","检查视角","已应用修正","无需修改","暂时无法检查，模型保持不变。","无法准备下载或投稿。","登录以使用 AI","关闭","视觉检查完成","已达检查次数上限"]
 };
 const labelKeys = "studio heading starter parts add pick dimensions width height depth position color material remove settings undo redo fit review create edit preset draft building reviewing patched clean unavailable exportError signIn close complete limit".split(" ");
 const ui = key => studioLabels[lang][labelKeys.indexOf(key)];
@@ -2500,7 +2501,11 @@ $("undoBtn").onclick=()=>travel(past,future);
 $("redoBtn").onclick=()=>travel(future,past);
 $("fitBtn").onclick=fitView;
 function updateToolbar(){
-  $("badge").textContent=(lang==="en"?currentSpec.name:currentSpec.name_zh)+" · "+ui(source);
+  const presetIndex=source==="preset"
+    ?Object.values(I18N).map(locale=>locale.examples.indexOf(premise)).find(index=>index>=0)
+    :undefined;
+  const name=t().examples[presetIndex]??(lang==="en"?currentSpec.name:currentSpec.name_zh);
+  $("badge").textContent=name+" · "+ui(source);
   $("undoBtn").disabled=busy||!past.length;
   $("redoBtn").disabled=busy||!future.length;
   for(const id of ["reviewBtn","addPart","send","downloadBtn","submitBtn"]) $(id).disabled=busy;
@@ -3807,7 +3812,9 @@ export default { async fetch(request,env,ctx){
  if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),SEO[url.searchParams.get("lang")]?url.searchParams.get("lang"):"en",site);
  if(url.pathname==="/vibe"||url.pathname==="/create"){
    const lang=url.searchParams.get("lang");
-   const html=["en","zh-Hant","zh-Hans"].includes(lang)?CREATE_HTML.replace('<html lang="zh-Hant">','<html lang="'+lang+'">'):CREATE_HTML;
+   const html=Object.hasOwn(VIBE_HEADINGS,lang)?CREATE_HTML
+     .replace('<html lang="zh-Hant">','<html lang="'+lang+'">')
+     .replace(/<title>[^<]*<\/title>/,"<title>"+VIBE_HEADINGS[lang]+" · HK3D</title>"):CREATE_HTML;
    return new Response(configure(html),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
  }
  if(url.pathname==="/mtr-sim"){const u=new URL(url);u.pathname="/metro-sim";u.searchParams.set("v","metro2");return new Response(null,{status:302,headers:{Location:u.toString(),"Cache-Control":"no-store"}});} if(url.pathname==="/metro-sim")return new Response(configure(MTR_SIM_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store, max-age=0","Pragma":"no-cache","Expires":"0"}});
