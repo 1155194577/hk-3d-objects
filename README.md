@@ -9,6 +9,7 @@ upload assets for review.
 - API docs: https://hk3d.johnny-co.tech/api-docs
 - OpenAPI: https://hk3d.johnny-co.tech/openapi.json
 - MCP endpoint: `POST https://hk3d.johnny-co.tech/mcp`
+- Creator studio: [/vibe](https://hk3d.johnny-co.tech/vibe) (`/create` also works)
 
 ## Layout
 
@@ -81,6 +82,16 @@ Imported model and thumbnail URLs stay on the source asset host and retain
 their attribution and licence metadata. Set `LINKED_ASSET_ORIGIN` on both
 workers for gated downloads from that host.
 
+## Creator studio
+
+Starter models, part editing and GLB export run entirely in the browser. Approved
+Beta members can generate or edit a model with Workers AI and submit the GLB to
+the existing catalog review queue. After generation the studio renders front and
+three-quarter views into a single JPEG and sends it with the scene spec to
+`POST /api/v1/vibe/critique`. Visual review applies at most two rounds of
+geometric fixes; each applied round can be undone. Generation and review share a
+20 successful requests/hour member/IP limit.
+
 ## End-to-end tests
 
 ```sh
@@ -95,6 +106,12 @@ module entry point and, optionally, `HK3D_CHROME` to a system Chrome executable
 to exercise the gallery and save screenshots under `artifacts/`. Set
 `HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also verify its viewer and
 download.
+
+The creator browser test uses stubbed AI responses and uploads, so it does not
+need an account and does not submit anything live. It writes desktop and mobile
+screenshots under `artifacts/` (override with `HK3D_VIBE_SCREENSHOTS`). To also
+exercise real Workers AI generation, visual review and GLB export, supply an
+approved Authgear JWT as `HK3D_MEMBER_TOKEN`.
 
 ## Licence
 
