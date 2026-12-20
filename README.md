@@ -39,6 +39,7 @@ Try asking Claude to find Hong Kong tram models and report their licenses. See t
 ```sh
 git clone https://github.com/1155194577/hk-3d-objects.git
 cd hk-3d-objects
+npm ci --prefix web
 mkdir -p .wrangler
 node -e '
   const fs = require("node:fs");
@@ -65,6 +66,8 @@ Open [localhost:8787](http://localhost:8787) or call [the local catalog API](htt
 | Community contributions | Submit a GLB for human review. Posting comments and downloading catalog models require an approved account. |
 
 `POST /api/v1/submissions` accepts an optional `source_spec` JSON object as a multipart text field. The `/create` editor includes it automatically; it becomes public only after approval.
+
+The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`. Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing `/?object=<id>` links still work and advertise the new canonical URL. The sitemap at `/sitemap.xml` is generated from the live catalog.
 
 ## Architecture
 
@@ -102,6 +105,7 @@ The screenshots show the live deployment. Its `/vibe` studio is not defined in t
    Then deploy the API before the web Worker:
 
    ```sh
+   npm ci --prefix web
    npx wrangler deploy --config api/wrangler.jsonc
    npx wrangler deploy --config web/wrangler.jsonc
    ```
@@ -125,10 +129,11 @@ The [importer](scripts/import-from-api.mjs) copies public catalog metadata and c
 Report bugs or suggest improvements in [GitHub Issues](https://github.com/1155194577/hk-3d-objects/issues). For code changes, open a focused pull request and describe how you verified it. The end-to-end suite defaults to the live site; use `HK3D_BASE_URL` to point it at another deployment with a populated catalog.
 
 ```sh
-node --test tests/e2e.mjs
+npm ci --prefix web
+node --test tests/seo.mjs tests/e2e.mjs
 ```
 
-Set `HK3D_ADMIN_TOKEN` only against a deployment where temporary test fixtures are allowed. With that set, provide `HK3D_PLAYWRIGHT_MODULE` (an installed Playwright module entry point) and optionally `HK3D_CHROME` (a Chrome binary) to run the browser checks. Set `HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also check its viewer and download.
+Provide `HK3D_PLAYWRIGHT_MODULE` (an installed Playwright module entry point) and optionally `HK3D_CHROME` (a Chrome binary) to run browser checks. Set `HK3D_ADMIN_TOKEN` only against a deployment where temporary test fixtures are allowed, and `HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also check its viewer and download.
 
 To contribute a model, use the [submission form](https://hk3d.johnny-co.tech/submit) and include the author, attribution, and license. Only submit work you have permission to share.
 
