@@ -59,9 +59,12 @@ Open [localhost:8787](http://localhost:8787) or call [the local catalog API](htt
 | --- | --- |
 | Trilingual catalog | Browse in English, Traditional Chinese, or Simplified Chinese; filter by category or theme, or search in everyday language. |
 | In-browser 3D | Orbit and zoom GLB models and open a shareable asset link. |
+| Show code | Copy an embed snippet or the public preview GLB URL; copy parametric JSON when the model includes it. |
 | Live creation studio | Start with a template, adjust model parts, and export a GLB or submit it to the catalog. |
 | REST + MCP | Look up assets, search by keyword or natural language, read comments, and submit models from scripts or AI clients. |
 | Community contributions | Submit a GLB for human review. Posting comments and downloading catalog models require an approved account. |
+
+`POST /api/v1/submissions` accepts an optional `source_spec` JSON object as a multipart text field. The `/create` editor includes it automatically; it becomes public only after approval.
 
 ## Architecture
 
@@ -84,10 +87,21 @@ The screenshots show the live deployment. Its `/vibe` studio is not defined in t
    npx wrangler r2 bucket create hk-3d-objects-assets --config api/wrangler.jsonc --update-config=false
    ```
 
-3. Apply the schema and deploy the API before the web Worker:
+3. For a fresh database, apply the schema:
 
    ```sh
    npx wrangler d1 execute DB --remote --file api/schema.sql --config api/wrangler.jsonc
+   ```
+
+   For an existing database initialized before **Show code**, apply the [source-spec migration](api/add-source-spec.sql) once instead:
+
+   ```sh
+   npx wrangler d1 execute DB --remote --file api/add-source-spec.sql --config api/wrangler.jsonc
+   ```
+
+   Then deploy the API before the web Worker:
+
+   ```sh
    npx wrangler deploy --config api/wrangler.jsonc
    npx wrangler deploy --config web/wrangler.jsonc
    ```
