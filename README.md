@@ -65,7 +65,7 @@ Open [localhost:8787](http://localhost:8787) or call [the local catalog API](htt
 | REST + MCP | Look up assets, search by keyword or natural language, read comments, and submit models from scripts or AI clients. |
 | Community contributions | Submit a GLB for human review. Posting comments and downloading catalog models require an approved account. |
 
-`POST /api/v1/submissions` accepts an optional `source_spec` JSON object as a multipart text field. The `/create` editor includes it automatically; it becomes public only after approval.
+`POST /api/v1/submissions` accepts an optional `source_spec` JSON object as a multipart text field. The `/vibe` studio includes it automatically; it becomes public only after approval.
 
 The gallery exposes permanent URLs at `/objects/<id>` and `/category/<category>`. Append `?lang=zh-Hant` or `?lang=zh-Hans` to switch from English. Existing `/?object=<id>` links still work and advertise the new canonical URL. The sitemap at `/sitemap.xml` is generated from the live catalog.
 
@@ -77,16 +77,24 @@ site, linked asset origin, or comma-separated HTTPS origins configured in
 the API Worker's `SUBMISSION_ASSET_ORIGINS`; use base64 for other sources.
 Authgear reviewers need a verified allowlisted email.
 
+## Creator studio
+
+Starter models, part editing and GLB export run entirely in the browser at
+`/vibe` (`/create` is an alias). Approved Beta members can generate or edit a
+model with Workers AI and submit the GLB to the catalog review queue. After
+generation the studio renders front and three-quarter views into a single JPEG
+and sends it with the scene spec to `POST /api/v1/vibe/critique`. Visual review
+applies at most two rounds of geometric fixes; each round can be undone.
+Generation and review share a 20 successful requests/hour member/IP limit.
+
 ## Architecture
 
 | Component | Role |
 | --- | --- |
-| [Web Worker](web/worker.js) | Serves the catalog, [API docs](https://hk3d.johnny-co.tech/api-docs), and the repository's `/create` page. Forwards `/api`, `/api/*`, `/openapi.json`, `/mcp`, and `/media/*` through the `API` service binding. |
+| [Web Worker](web/worker.js) | Serves the catalog, [API docs](https://hk3d.johnny-co.tech/api-docs), and the `/vibe` creator studio. Forwards `/api`, `/api/*`, `/openapi.json`, `/mcp`, and `/media/*` through the `API` service binding. |
 | [API Worker](api/worker.js) | Implements the REST API, Streamable HTTP MCP, and submission and moderation flows. |
 | [D1 schema](api/schema.sql) and private R2 | The `DB` binding stores catalog records, submissions, and comments. The `BUCKET` binding stores model and preview files, served through the Worker. |
 | Workers AI and Authgear | The `AI` binding supports natural-language search, creator generation, and submission classification. Authgear handles sign-in for account features. |
-
-The screenshots show the live deployment. Its `/vibe` studio is not defined in this checkout; the web Worker here serves its creator at `/create`.
 
 ## Self-host on Cloudflare
 
@@ -152,6 +160,12 @@ node --test tests/e2e.mjs
 ```
 
 Provide `HK3D_PLAYWRIGHT_MODULE` (an installed Playwright module entry point) and optionally `HK3D_CHROME` (a Chrome binary) to run browser checks. Set `HK3D_ADMIN_TOKEN` only against a deployment where temporary test fixtures are allowed, and `HK3D_LINKED_OBJECT_ID` to an imported GLB's ID to also check its viewer and download.
+
+The creator browser test uses stubbed AI responses and uploads, so it does not
+need an account and does not submit anything live. It writes desktop and mobile
+screenshots under `artifacts/` (override with `HK3D_VIBE_SCREENSHOTS`). To also
+exercise real Workers AI generation, visual review and GLB export, supply an
+approved Authgear JWT as `HK3D_MEMBER_TOKEN`.
 
 To contribute a model, use the [submission form](https://hk3d.johnny-co.tech/submit) and include the author, attribution, and license. Only submit work you have permission to share.
 

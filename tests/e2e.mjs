@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
+import { resolve } from "node:path";
 
 const origin = new URL(process.env.HK3D_BASE_URL || "https://hk3d.johnny-co.tech").origin;
 const canonical = process.env.HK3D_CANONICAL_ORIGIN || origin;
@@ -52,7 +53,7 @@ async function tool(name, args, error) {
 }
 
 test("site pages, locale, sitemap, robots and redirects", async () => {
-  for (const route of ["/", "/index.html", "/admin", "/submit", "/create", "/api-docs", "/connect", "/temple", "/metro-sim", "/terms", "/privacy", "/?lang=zh-Hant", "/terms?lang=zh-Hans"]) {
+  for (const route of ["/", "/index.html", "/admin", "/submit", "/create", "/vibe?lang=en", "/api-docs", "/connect", "/temple", "/metro-sim", "/terms", "/privacy", "/?lang=zh-Hant", "/terms?lang=zh-Hans"]) {
     const r = await request(route, 200);
     assert.match(r.headers.get("content-type"), /text\/html/);
     const html = await r.text();
@@ -62,6 +63,8 @@ test("site pages, locale, sitemap, robots and redirects", async () => {
   }
   const robots = await (await request("/robots.txt", 200)).text();
   assert.ok(robots.includes(canonical + "/sitemap.xml"));
+  assert.match(robots, /^Disallow: \/vibe$/m);
+  assert.match((await request("/vibe", 200)).headers.get("x-robots-tag"), /noindex/);
   const sitemap = await (await request("/sitemap.xml", 200)).text();
   assert.ok(sitemap.includes(`<loc>${canonical}/</loc>`));
   assert.equal((await request("/mtr-sim", 302)).headers.get("location"), origin + "/metro-sim?v=metro2");
@@ -133,6 +136,377 @@ test("creator resolves a zero coin count to zero parts", async () => {
   const evaluate = runInNewContext(resolve + "\nresolveSpec", { clamp: (value, min, max) => Math.max(min, Math.min(max, value)) });
   const spec = { parameters: [{ key: "coin_count", value: 0 }], parts: [{ repeat: { count_param: "coin_count" } }] };
   assert.equal(evaluate(spec).length, 0);
+});
+
+test("vibe serves the studio title in each locale", async () => {
+  for(const [locale,title] of [
+    ["en","Design a Hong Kong object"],
+    ["zh-Hant","設計你的香港物件"],
+    ["zh-Hans","设计你的香港物件"],
+  ]){
+    const html=await (await request("/vibe?lang="+locale,200)).text();
+    assert.ok(html.includes("<title>"+title+" · HK3D</title>"));
+  }
+});
+
+const vibeSpec = {
+  name: "Kowloon night sign", name_zh: "九龍招牌", category: "street",
+  parameters: [{key:"height", type:"number", label:"高度", label_en:"Height", value:2, min:1, max:4, step:0.1}],
+  parts: [
+    {id:"base",name:"Base",shape:"extrude",size:[1.2,0.2,0.6],pos:[0,0.1,0],color:"#83583c",material:"wood"},
+    {id:"pole",name:"Pole",shape:"lathe",size:[0.3,1.1,0.3],pos:[0,0.6,0],color:"#eeeeee",material:"chrome"},
+    {id:"main-sign",name:"Main sign",shape:"rounded_box",size:[1.8,0.9,0.16],pos:[0,2,0],color:"#fa418c",material:"neon",label:"九龍",
+      bindings:[{target:"pos.1",param:"height"}]},
+    {id:"glass-top",name:"Glass canopy",shape:"capsule",size:[1.4,0.15,0.4],pos:[0,2.4,0],color:"#a4edff",material:"glass"},
+    {id:"curve",name:"Tube",shape:"tube",size:[0.3,0.6,0.25],pos:[0.5,1.45,0.1],color:"#a4edff",material:"neon",profile:[[-0.7,-0.5,0],[0.6,0.4,0.35]]},
+  ],
+};
+
+test("vibe served fallback recognizes explicit decimal parameters and generated part names", async () => {
+  const html=await (await request("/vibe?lang=en",200)).text();
+  const pure=html.match(/\/\*PURE-START\*\/([\s\S]*?)\/\*PURE-END\*\//)?.[1];
+  assert.ok(pure);
+  const {localGenerate,validateSpec,applyParamEdit}=runInNewContext(pure+"\n({localGenerate,validateSpec,applyParamEdit})",{structuredClone});
+  const chest=validateSpec(localGenerate("Treasure chest")).spec;
+  const edited=applyParamEdit(chest,"lid_angle 60.5");
+  assert.equal(edited.spec.parameters.find(p=>p.key==="lid_angle").value,60.5);
+  const scaled=applyParamEdit(chest,"overall_scale .5");
+  assert.equal(scaled.spec.parameters.find(p=>p.key==="overall_scale").value,0.5);
+  assert.match(html,/return \/\^part-\\d\+\$\//);
+});
+
+test("vibe discards abandoned, mismatched, and expired sign-in drafts", async () => {
+  const html=await (await request("/vibe?lang=en",200)).text();
+  const code=html.slice(html.indexOf("const STUDIO_DRAFT_KEY="),html.indexOf("function restore(state,"));
+  const storage=entries=>{
+    const items=new Map(entries);
+    return {getItem:key=>items.get(key)??null,removeItem:key=>items.delete(key)};
+  };
+  const draftKey="hk3d-vibe-signin-draft",returnKey="hk3d-vibe-signin-return";
+  for(const [nonce,savedAt] of [[null,Date.now()],["another-login",Date.now()],["draft-login",Date.now()-16*60*1000]]){
+    const draft=JSON.stringify({ret:"/vibe?lang=en",nonce:"draft-login",savedAt,current:{spec:vibeSpec}});
+    const sessionStorage=storage([[draftKey,draft],[returnKey,nonce]]);
+    const localStorage=storage([[draftKey,draft]]);
+    const result=runInNewContext(code+"\nreadStudioDraft()",{
+      sessionStorage,localStorage,authToken:()=>"signed-in",
+      location:{pathname:"/vibe",search:"?lang=en"},
+      validateSpec:()=>assert.fail("A rejected draft must not be read"),
+    });
+    assert.equal(result,null);
+    assert.equal(sessionStorage.getItem(draftKey),null);
+    assert.equal(sessionStorage.getItem(returnKey),null);
+    assert.equal(localStorage.getItem(draftKey),null);
+  }
+});
+
+test("vibe keeps the pending draft and its original expiry on an automatic sign-in retry", async () => {
+  const html=await (await request("/admin",200)).text();
+  const code=html.slice(html.indexOf("const AUTHGEAR_ISSUER="),html.indexOf("async function refreshProfile()"))
+    .replace(/const AUTHGEAR_ISSUER=[^;]+;/,'const AUTHGEAR_ISSUER="https://auth.example.test";')
+    .replace(/const AUTHGEAR_CLIENT_ID=[^;]+;/,'const AUTHGEAR_CLIENT_ID="test-client";');
+  const storage=entries=>{
+    const items=new Map(entries);
+    return {
+      getItem:key=>items.get(key)??null,setItem:(key,value)=>items.set(key,value),removeItem:key=>items.delete(key),
+    };
+  };
+  const draftKey="hk3d-vibe-signin-draft";
+  const draft={ret:"/vibe?lang=en",nonce:"original-state",savedAt:Date.now()-60_000,current:{spec:vibeSpec}};
+  const sessionStorage=storage([
+    [draftKey,JSON.stringify(draft)],["hk3d-auth-return",draft.ret],
+    ["hk3d-pkce-state",draft.nonce],["hk3d-pkce-verifier","original-verifier"],
+  ]);
+  const localStorage=storage([]);
+  const location={origin,pathname:"/admin",search:"?code=stale-code&state="+draft.nonce,href:origin+"/admin"};
+  assert.equal(await runInNewContext(code+"\nauthgearHandleCallback()",{
+    sessionStorage,localStorage,location,history:{replaceState(){}},
+    URLSearchParams,crypto,TextEncoder,btoa,
+    fetch:async url=>{
+      assert.match(url,/\/oauth2\/token$/);
+      return Response.json({error:"invalid_grant"},{status:400});
+    },
+  }),true);
+  const retry=new URL(location.href);
+  assert.equal(retry.pathname,"/oauth2/authorize");
+  const state=retry.searchParams.get("state");
+  assert.ok(state);
+  assert.notEqual(state,draft.nonce);
+  assert.equal(sessionStorage.getItem("hk3d-pkce-state"),state);
+  assert.equal(sessionStorage.getItem("hk3d-auth-return"),draft.ret);
+  assert.deepEqual(JSON.parse(sessionStorage.getItem(draftKey)),{...draft,nonce:state});
+  assert.equal(localStorage.getItem(draftKey),null);
+});
+
+test("vibe Workers AI fallback, sanitization and constrained visual fixes", async () => {
+  const src=await readFile(new URL("../api/worker.js",import.meta.url),"utf8");
+  const code=src.slice(src.indexOf("const VIBE_SHAPES"),src.indexOf("export default class"));
+  const { vibeGenerate,vibeCritique,readVibeBody,resolveSpec }=runInNewContext(code+"\n({vibeGenerate,vibeCritique,readVibeBody,resolveSpec})",{
+    CATEGORIES:["street"], structuredClone, TextDecoder,
+  });
+  const called=[];
+  const image="data:image/jpeg;base64,/9j/AAAA";
+  const env={AI:{run(model,input){
+    called.push({model,input});
+    if(called.length===1) throw new Error("primary unavailable");
+    if(called.length===2) return {response:JSON.stringify(vibeSpec)};
+    return {choices:[{message:{content:JSON.stringify({note:"Lowered the floating sign.",patches:[
+      {id:"unknown",pos:[1,1,1]},{id:"main-sign",pos:[0,1.4,0],material:"glass",color:"#ffffff"},
+    ]})}}]};
+  }}};
+  const generated=await vibeGenerate(env,"A Kowloon night sign",null,"en","create");
+  assert.match(called[0].model,/llama-4-scout/);
+  assert.match(generated.model,/llama-3.1-8b/);
+  assert.equal(generated.spec.parts[4].profile[1][2],0.35);
+  const result=await vibeCritique(env,"A Kowloon night sign",generated.spec,image,"en");
+  assert.match(result.model,/llama-4-scout/);
+  assert.equal(called[2].input.messages[0].content[1].image_url.url,image);
+  assert.equal(result.changed,true);
+  assert.equal(resolveSpec(result.spec)[2].pos[1],1.4);
+  assert.equal(result.spec.parts[2].bindings[0].param,"height");
+  assert.equal(result.spec.parts[2].bindings[0].scale,1);
+  const resized=structuredClone(result.spec);
+  resized.parameters.find(p=>p.key==="height").value=3;
+  assert.equal(resolveSpec(resized)[2].pos[1],2.4);
+  assert.equal(result.spec.parts[2].material,"neon");
+  assert.equal(result.spec.parts.length,5);
+  assert.equal(generated.spec.parts[2].pos[1],2);
+  const streamed=new Request("https://example.test/",{method:"POST",body:new ReadableStream({start(controller){
+    controller.enqueue(new TextEncoder().encode("a".repeat(100)));controller.close();
+  }}),duplex:"half"});
+  assert.equal((await readVibeBody(streamed,50)).status,413);
+});
+
+test("vibe critique route protects member rendering and exposes its contract", async () => {
+  const route=api+"/vibe/critique";
+  const schema=await data("/openapi.json",200);
+  assert.ok(schema.paths[route]);
+  assert.equal((await data(route,401,post({spec:vibeSpec}))).error,"login_required");
+  await request(route,405);
+});
+
+const member=process.env.HK3D_MEMBER_TOKEN;
+async function openChromium(){
+  const { chromium }=await import(playwright);
+  const args=["--enable-unsafe-swiftshader"];
+  if(process.env.HK3D_CHROME_RESOLVER_RULES) args.push("--host-resolver-rules="+process.env.HK3D_CHROME_RESOLVER_RULES);
+  return chromium.launch({executablePath:process.env.HK3D_CHROME||undefined,args});
+}
+async function signInFixture(page,token){
+  await page.addInitScript(value=>{
+    localStorage.setItem("hk3d-admin-kind","authgear");
+    localStorage.setItem("hk3d-access",value);
+    localStorage.setItem("hk3d-user",JSON.stringify({name:"Studio E2E"}));
+  },token);
+}
+async function downloadVibe(page){
+  const pending=page.waitForEvent("download");
+  await page.locator("#downloadBtn").click();
+  const download=await pending;
+  assert.match(download.suggestedFilename(),/\.glb$/);
+  const file=await readFile(await download.path());
+  assert.equal(file.subarray(0,4).toString(),"glTF");
+  assert.equal(file.readUInt32LE(8),file.length);
+  const gltf=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)).toString());
+  return gltf;
+}
+
+test("vibe browser studio on desktop and mobile with stubbed member AI and upload",{
+  skip:!playwright && "Set HK3D_PLAYWRIGHT_MODULE to a Playwright module path",timeout:120_000,
+},async()=>{
+  const chrome=await openChromium();
+  const shots=resolve(process.env.HK3D_VIBE_SCREENSHOTS || "artifacts");
+  await mkdir(shots,{recursive:true});
+  try{
+    const page=await chrome.newPage({viewport:{width:1440,height:960}});
+    const errors=[];
+    page.on("pageerror",err=>errors.push(err.message));
+    const studioUrl=origin+"/vibe?lang=en";
+    await page.route(studioUrl,async route=>{
+      const response=await route.fetch();
+      const html=(await response.text())
+        .replace(/const AUTHGEAR_ISSUER=[^;]+;/,"const AUTHGEAR_ISSUER="+JSON.stringify(origin+"/test-auth")+";")
+        .replace(/const AUTHGEAR_CLIENT_ID=[^;]+;/,'const AUTHGEAR_CLIENT_ID="test-client";');
+      await route.fulfill({response,body:html});
+    });
+    assert.equal((await page.goto(studioUrl)).status(),200);
+    await page.locator("#view canvas").waitFor();
+    await page.locator("#reviewBtn").click();
+    await page.locator("#gateTitle").waitFor();
+    await page.locator("#gateClose").click();
+    await page.getByRole("button",{name:"Neon shop sign",exact:true}).click();
+    assert.match(await page.locator("#badge").textContent(),/Neon shop sign/);
+    await page.locator("#view canvas").click({position:{x:500,y:250}});
+    await page.locator("#partList [aria-pressed=true]").waitFor();
+    await page.locator("#part-material").selectOption("glass");
+    await page.locator("#part-size-0").fill("2.7");
+    await page.locator("#part-size-0").press("Tab");
+    assert.equal(await page.locator("#part-size-0").inputValue(),"2.7");
+    await page.locator("#deletePart").click();
+    assert.equal(await page.locator("#partList .part").count(),6);
+    await page.locator("#undoBtn").click();
+    assert.equal(await page.locator("#partList .part").count(),7);
+    await page.locator("#redoBtn").click();
+    assert.equal(await page.locator("#partList .part").count(),6);
+    await page.locator("#shape").selectOption("tube");
+    await page.locator("#addPart").click();
+    assert.equal(await page.locator("#partList .part").count(),7);
+    await page.locator("#part-color").evaluate(input=>{
+      input.value="#abcdef";input.dispatchEvent(new Event("change",{bubbles:true}));
+    });
+    assert.equal(await page.locator("#part-color").inputValue(),"#abcdef");
+
+    await page.locator("#undoBtn").click();
+    await page.locator("#prompt").fill("Keep this draft");
+    await page.locator("#mode").selectOption("edit");
+    await page.locator("#reviewBtn").click();
+    await page.locator("#gateAgree").check();
+    const token="e2e."+Buffer.from(JSON.stringify({exp:Math.floor(Date.now()/1000)+300})).toString("base64url")+".fixture";
+    await page.route("**/test-auth/oauth2/token",route=>route.fulfill({json:{access_token:token}}));
+    await page.route("**/oauth2/userinfo",route=>route.fulfill({json:{name:"Studio E2E"}}));
+    await page.route(/\/api\/(?:members\/register|welcome)$/,route=>route.fulfill({json:{status:"approved"}}));
+    await page.route("**/test-auth/oauth2/authorize?*",async route=>{
+      const params=new URL(route.request().url()).searchParams;
+      assert.equal(params.get("redirect_uri"),origin+"/admin");
+      const callback=new URL("/admin",origin);
+      callback.search=new URLSearchParams({code:"draft-e2e",state:params.get("state")});
+      await route.fulfill({status:302,headers:{Location:callback.href}});
+    });
+    const exchange=page.waitForResponse("**/test-auth/oauth2/token");
+    await page.locator("#gateLogin").click();
+    assert.equal((await exchange).status(),200);
+    await page.waitForURL(studioUrl,{waitUntil:"load"});
+    await page.locator("#view canvas").waitFor();
+    assert.match(await page.locator("#badge").textContent(),/Neon shop sign/);
+    assert.equal(await page.locator("#partList .part").count(),7);
+    assert.equal(await page.locator("#prompt").inputValue(),"Keep this draft");
+    assert.equal(await page.locator("#mode").inputValue(),"edit");
+    assert.equal(await page.locator("#undoBtn").isEnabled(),true);
+    await page.locator("#redoBtn").click();
+    assert.equal(await page.locator("#part-color").inputValue(),"#abcdef");
+    assert.deepEqual(await page.evaluate(()=>[
+      sessionStorage.getItem("hk3d-vibe-signin-draft"),
+      sessionStorage.getItem("hk3d-vibe-signin-return"),
+      localStorage.getItem("hk3d-vibe-signin-draft"),
+    ]),[null,null,null]);
+
+    const captured=[];
+    let generated=0, submitted=false;
+    await page.route("**/api/v1/vibe",async route=>{
+      ++generated;
+      assert.equal(route.request().postDataJSON().prompt,"Kowloon sign");
+      await route.fulfill({json:{ok:true,spec:vibeSpec,model:"fixture-text"}});
+    });
+    await page.route("**/api/v1/vibe/critique",async route=>{
+      const body=route.request().postDataJSON();
+      captured.push(body);
+      if(captured.length===1){
+        const spec=structuredClone(body.spec);
+        spec.parts[2].bindings[0].offset=1.45-2;
+        spec.parts[3].pos[1]=1.975;
+        await route.fulfill({json:{ok:true,spec,changed:true,note:"Lowered the sign."}});
+      }else if(captured.length===2){
+        await route.fulfill({json:{ok:true,spec:body.spec,changed:false,note:"Model now aligned."}});
+      }else await route.fulfill({status:502,json:{error:"critique_failed"}});
+    });
+    await page.route("**/api/v1/submissions",async route=>{
+      submitted=true;
+      const form=new Response(route.request().postDataBuffer(),{headers:{"Content-Type":route.request().headers()["content-type"]}});
+      const data=await form.formData();
+      assert.equal(data.get("author"),null);
+      assert.equal(data.get("website"),"");
+      assert.equal(Buffer.from(await data.get("model").arrayBuffer()).subarray(0,4).toString(),"glTF");
+      assert.equal(data.get("preview").type,"image/png");
+      assert.deepEqual(JSON.parse(data.get("source_spec")),captured[1].spec);
+      await route.fulfill({json:{ok:true,id:7}});
+    });
+    await page.locator("#prompt").fill("Kowloon sign");
+    await page.locator("#mode").selectOption("create");
+    await page.locator("#send").click();
+    await page.getByText("Model now aligned.",{exact:false}).waitFor();
+    assert.equal(generated,1);
+    assert.equal(captured.length,2);
+    for(const {image} of captured){
+      assert.match(image,/^data:image\/jpeg;base64,\/9j\//);
+      const distinct=await page.evaluate(async url=>{
+        const image=new Image();image.src=url;await image.decode();
+        if(image.width!==800||image.height!==400)return false;
+        const canvas=document.createElement("canvas");canvas.width=800;canvas.height=400;
+        const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0);
+        const front=ctx.getImageData(0,0,400,400).data;
+        const angled=ctx.getImageData(400,0,400,400).data;
+        return front.some((value,i)=>value!==angled[i]);
+      },image);
+      assert.equal(distinct,true);
+    }
+    assert.notEqual(captured[0].image,captured[1].image);
+    assert.equal(2+captured[1].spec.parts[2].bindings[0].offset,1.45);
+    await page.getByRole("button",{name:"Main sign",exact:true}).click();
+    await page.screenshot({path:resolve(shots,"vibe-desktop.png"),fullPage:true});
+    const gltf=await downloadVibe(page);
+    const sign=gltf.nodes.find(n=>n.name==="main-sign");
+    assert.equal(sign.translation?.[1]??sign.matrix?.[13],1.45);
+    assert.ok(gltf.materials.some(m=>m.emissiveFactor?.some(v=>v>0)));
+    assert.ok(gltf.materials.some(m=>m.alphaMode==="BLEND"));
+    assert.ok(gltf.materials.some(m=>m.pbrMetallicRoughness.metallicFactor===0.95));
+    assert.ok(gltf.materials.some(m=>m.pbrMetallicRoughness.baseColorTexture));
+    await page.locator("#submitBtn").click();
+    await page.getByRole("button",{name:"Send for review"}).click();
+    await page.getByText("Submitted for review (#7)").waitFor();
+    assert.equal(submitted,true);
+    await page.locator("#closeBtn").click();
+    await page.locator("#reviewBtn").click();
+    await page.getByText("Review unavailable. Your model is unchanged.").waitFor();
+    assert.deepEqual(errors,[]);
+
+    const mobile=await chrome.newPage({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+    assert.equal((await mobile.goto(origin+"/vibe?lang=zh-Hans")).status(),200);
+    await mobile.locator("#view canvas").waitFor();
+    assert.equal(await mobile.title(),"设计你的香港物件 · HK3D");
+    assert.equal(await mobile.locator("#badge").textContent(),"红色小巴牌 · 入门模型");
+    for(const name of ["红色小巴牌","霓虹招牌","宝箱","鸡蛋仔摊","绿色电车","维他奶"]){
+      await mobile.getByRole("button",{name,exact:true}).tap();
+      assert.equal(await mobile.locator("#badge").textContent(),name+" · 入门模型");
+    }
+    await mobile.getByRole("button",{name:"EN",exact:true}).tap();
+    assert.equal(await mobile.title(),"Design a Hong Kong object · HK3D");
+    assert.equal(await mobile.locator("#badge").textContent(),"Vitasoy bottle · Starter model");
+    await mobile.getByRole("button",{name:"繁體",exact:true}).tap();
+    assert.equal(await mobile.title(),"設計你的香港物件 · HK3D");
+    assert.equal(await mobile.locator("#badge").textContent(),"維他奶 · 入門模型");
+    await mobile.getByRole("button",{name:"簡體",exact:true}).tap();
+    assert.equal(await mobile.locator("#badge").textContent(),"维他奶 · 入门模型");
+    await mobile.getByRole("button",{name:"霓虹招牌",exact:true}).tap();
+    await mobile.getByRole("button",{name:"繁體",exact:true}).tap();
+    assert.equal(await mobile.locator("html").getAttribute("lang"),"zh-Hant");
+    assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await mobile.screenshot({path:resolve(shots,"vibe-mobile.png"),fullPage:true});
+    assert.ok((await downloadVibe(mobile)).meshes.length>=7);
+  }finally{await chrome.close();}
+});
+
+test("vibe live approved-member generation, visual review and export",{
+  skip:(!playwright||!member) && "Set HK3D_PLAYWRIGHT_MODULE and HK3D_MEMBER_TOKEN",timeout:230_000,
+},async()=>{
+  const chrome=await openChromium();
+  try{
+    const page=await chrome.newPage({viewport:{width:1280,height:900}});
+    await signInFixture(page,member);
+    await page.goto(origin+"/vibe?lang=en");
+    await page.locator("#view canvas").waitFor();
+    const generation=page.waitForResponse(r=>r.url()===origin+api+"/vibe",{timeout:60_000});
+    const review=page.waitForResponse(r=>r.url()===origin+api+"/vibe/critique",{timeout:120_000});
+    await page.locator("#prompt").fill("A compact blue Hong Kong tram stop sign with a chrome pole");
+    await page.locator("#send").click();
+    const draft=await generation;
+    assert.equal(draft.status(),200);
+    assert.ok((await draft.json()).spec.parts.length>1);
+    const reviewed=await review;
+    assert.equal(reviewed.status(),200);
+    assert.ok((await reviewed.json()).model);
+    await request(api+"/vibe/critique",400,post({spec:(await draft.json()).spec,image:"not-a-jpeg"},member));
+    await page.locator("#downloadBtn").waitFor();
+    assert.ok((await downloadVibe(page)).meshes.length>1);
+  }finally{await chrome.close();}
 });
 
 test("REST discovery, CORS, public reads, validation and authorization", async () => {

@@ -116,7 +116,7 @@ test("retains the only available description and required attribution in every l
 test("Authgear saves the localized preview fragment across sign-in and admin retries", async () => {
   const environment = { ...env, AUTHGEAR_ISSUER: "https://login.example", AUTHGEAR_CLIENT_ID: "fixture" };
   const html = await (await request("/objects/1?lang=zh-Hant", environment)).text();
-  const login = html.match(/^async function authgearLogin\(page\)\{[\s\S]*?^\}/m)[0];
+  const login = html.match(/^async function authgearLogin\([^)]*\)\{[\s\S]*?^\}/m)[0];
   const preview = "/objects/1?lang=zh-Hant#preview";
   const session = new Map();
   for (const path of [preview, "/admin"]) {

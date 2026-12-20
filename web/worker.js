@@ -351,7 +351,7 @@ function applyLang(){
   sObjLabel.textContent=d.statAssets;sCatLabel.textContent=d.statCategories;
   sThemeLabel.textContent=d.statThemes;sGlbLabel.textContent=d.statGlb;
   footer.innerHTML='<div class="footgrid"><div class="footbrand"><b>'+esc(d.siteName)+'</b><div class="foottag">'+esc(d.tagline)+'</div><p>'+esc(d.footer)+'</p></div>'
-  +'<nav class="footlinks"><a href="/create">'+esc(lang==="en"?"Create with AI":lang==="zh-Hant"?"AI 整物件":"AI 做物件")+'</a><a href="/temple">'+esc(lang==="en"?"Tin Hau Fortune":lang==="zh-Hant"?"天后廟求籤":"天后庙求签")+'</a><a href="/metro-sim?play=1&v=metro4">'+esc(lang==="en"?"Metro Simulator":lang==="zh-Hant"?"地鐵模擬器":"地铁模拟器")+'</a><a href="/connect">'+esc(lang==="en"?"Connect your AI agent":lang==="zh-Hant"?"連接你的 AI agent":"连接你的 AI agent")+'</a><a href="/api-docs">API</a><a href="/terms?lang='+lang+'">'+esc(d.terms)+'</a><a href="/privacy?lang='+lang+'">'+esc(d.privacy)+'</a><a href="/submit?lang='+lang+'">'+esc(d.submit)+'</a><a href="mailto:taigu3103@gmail.com">'+esc(d.contact)+': taigu3103@gmail.com</a></nav>'
+  +'<nav class="footlinks"><a href="/vibe?lang='+lang+'">'+esc(lang==="en"?"3D creation studio":lang==="zh-Hant"?"3D 創作工作室":"3D 创作工作室")+'</a><a href="/temple">'+esc(lang==="en"?"Tin Hau Fortune":lang==="zh-Hant"?"天后廟求籤":"天后庙求签")+'</a><a href="/metro-sim?play=1&v=metro4">'+esc(lang==="en"?"Metro Simulator":lang==="zh-Hant"?"地鐵模擬器":"地铁模拟器")+'</a><a href="/connect">'+esc(lang==="en"?"Connect your AI agent":lang==="zh-Hant"?"連接你的 AI agent":"连接你的 AI agent")+'</a><a href="/api-docs">API</a><a href="/terms?lang='+lang+'">'+esc(d.terms)+'</a><a href="/privacy?lang='+lang+'">'+esc(d.privacy)+'</a><a href="/submit?lang='+lang+'">'+esc(d.submit)+'</a><a href="mailto:taigu3103@gmail.com">'+esc(d.contact)+': taigu3103@gmail.com</a></nav>'
   +'<div class="footlang"><button data-footlang="en">EN</button><button data-footlang="zh-Hant">繁體</button><button data-footlang="zh-Hans">簡體</button></div></div>'
   +'<div class="copyright">© 2026 '+esc(d.siteName)+'</div>';
   footer.querySelectorAll("[data-footlang]").forEach(b=>{b.classList.toggle("active",b.dataset.footlang===lang);b.addEventListener("click",()=>changeLanguage(b.dataset.footlang));});
@@ -879,7 +879,7 @@ const AUTHGEAR_CLIENT_ID="18324f953fd630b9";
 const AUTHGEAR_REDIRECT=location.origin+"/admin"; // only /admin is authorized in Authgear portal; return path stored separately
 const ADMIN_EMAILS=["taigu3103@gmail.com"];
 function b64uBytes(buf){return btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");}
-async function authgearLogin(page){
+async function authgearLogin(page,retryState){
   if(!AUTHGEAR_ISSUER||!AUTHGEAR_CLIENT_ID)return alert("Sign-in is not configured.");
   const verifier=b64uBytes(crypto.getRandomValues(new Uint8Array(32)).buffer);
   const challenge=b64uBytes(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
@@ -889,6 +889,16 @@ async function authgearLogin(page){
   // even if the page JS was cached from before an Authgear switch.
   const prevRet=sessionStorage.getItem("hk3d-auth-return");
   const ret=(location.pathname==="/admin"&&prevRet&&prevRet!=="/admin")?prevRet:(location.pathname+location.search+location.hash);
+  if(retryState){
+    try{
+      const key="hk3d-vibe-signin-draft";
+      const draft=JSON.parse(sessionStorage.getItem(key));
+      if(draft?.nonce===retryState&&draft.ret===ret){
+        draft.nonce=state;
+        sessionStorage.setItem(key,JSON.stringify(draft));
+      }
+    }catch(e){}
+  }
   try{localStorage.setItem("hk3d-pkce",JSON.stringify({verifier,state,redirect_uri:AUTHGEAR_REDIRECT,issuer:AUTHGEAR_ISSUER,client_id:AUTHGEAR_CLIENT_ID,ret,ts:Date.now()}));}catch(e){}
   sessionStorage.setItem("hk3d-pkce-verifier",verifier);
   sessionStorage.setItem("hk3d-pkce-state",state);sessionStorage.setItem("hk3d-auth-return",ret);
@@ -954,14 +964,19 @@ async function authgearHandleCallback(){
     const retRaw=sessionStorage.getItem("hk3d-auth-return")||(pkce&&pkce.ret)||"";
     sessionStorage.removeItem("hk3d-auth-return");
     const ret=(retRaw.charAt(0)==="/"&&retRaw.charAt(1)!=="/"&&retRaw.charCodeAt(1)!==92)?retRaw:"";
-    if(ret&&ret!=="/admin"){location.href=ret;return true;}
+    if(ret&&ret!=="/admin"){
+      if(["/vibe","/create"].includes(ret.split("?")[0])){
+        try{sessionStorage.setItem("hk3d-vibe-signin-return",q.get("state"));}catch(e){}
+      }
+      location.href=ret;return true;
+    }
     if(location.pathname==="/admin")renderAdmin("已用 Authgear 登入 / Signed in with Authgear");
   }catch(e){
     // Stale code (login started before an Authgear switch, or code already used):
     // restart login once automatically with a fresh code instead of dead-ending.
     if(/invalid|expired|grant/i.test(e.message)&&!sessionStorage.getItem("hk3d-auth-retry")){
       try{sessionStorage.setItem("hk3d-auth-retry","1");}catch(e2){}
-      authgearLogin();return true;
+      await authgearLogin(undefined,q.get("state"));return true;
     }
     if(location.pathname==="/admin")renderAdmin("Authgear 登入失敗 / Authgear login failed: "+e.message);else alert("Login failed: "+e.message);}
   return true;
@@ -1600,78 +1615,79 @@ curl "https://hk-3d-objects-api.taigu3103.workers.dev/api/v1/objects/239/comment
 <script>document.querySelectorAll("[data-copy]").forEach(function(b){b.addEventListener("click",async function(){var t=document.getElementById(b.dataset.copy).innerText;try{await navigator.clipboard.writeText(t);b.textContent="已複製 ✓";}catch(e){b.textContent="複製失敗";}setTimeout(function(){b.textContent="複製";},2000);});});<\/script>
 </main></body></html>`;
 
+const VIBE_HEADINGS = {en:"Design a Hong Kong object","zh-Hant":"設計你的香港物件","zh-Hans":"设计你的香港物件"};
 const CREATE_HTML = `<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>講一句，整件香港物件出嚟</title>
+<title>${VIBE_HEADINGS["zh-Hant"]} · HK3D</title>
 <meta name="description" content="用一句說話生成香港 3D 物件，調整到滿意，再提交到香港 3D 資產資料庫審核。">
 <style>
-:root{--blue:#2563eb;--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--bg:#f8fafc}
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang HK","PingFang TC","Microsoft JhengHei",sans-serif;color:var(--ink);background:var(--bg)}
-header{display:flex;align-items:center;gap:14px;padding:12px 20px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.logo{font-weight:800;font-size:18px}.logo .blue{color:var(--blue)}
-h1{font-size:17px;margin:0;font-weight:700}
-.spacer{flex:1}
-.langswitch{display:flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;background:#fff}
-.langswitch button{border:0;background:none;padding:7px 13px;font-size:13px;color:#475569;cursor:pointer}
-.langswitch button.active{background:var(--blue);color:#fff;font-weight:700}
-main{display:flex;height:calc(100vh - 57px)}
-#chat{width:30%;min-width:300px;display:flex;flex-direction:column;background:#fff;border-right:1px solid var(--line)}
-#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
-.msg{max-width:88%;padding:10px 13px;border-radius:16px;font-size:14px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
-.msg.user{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
-.msg.bot{align-self:flex-start;background:#f1f5f9;border-bottom-left-radius:4px}
-.msg .eng{display:block;margin-top:6px;font-size:11px;opacity:.65}
-#examples{padding:0 16px 8px;display:flex;flex-wrap:wrap;gap:7px}
-.chip{border:1px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;font-size:13px;cursor:pointer}
-.chip:hover{border-color:var(--blue);color:var(--blue)}
-#composer{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
-#prompt{flex:1;border:1px solid var(--line);border-radius:99px;padding:11px 16px;font-size:15px;outline:none}
-#prompt:focus{border-color:var(--blue)}
-#send{background:var(--blue);color:#fff;border:0;border-radius:99px;padding:0 20px;font-size:15px;font-weight:700;cursor:pointer}
-#send:disabled{opacity:.5}
-#stage{flex:1;position:relative;min-width:0}
-#view{position:absolute;inset:0}
-#view canvas{display:block}
-#toolbar{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;display:flex;gap:9px;flex-wrap:wrap;justify-content:center;padding:0 10px}
-.tbtn{border:1px solid var(--line);background:#fff;border-radius:99px;padding:10px 18px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 2px 10px rgba(15,23,42,.08)}
-.tbtn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
-.tbtn:disabled{opacity:.5;cursor:default}
-#params{position:absolute;top:52px;left:14px;width:230px;max-height:calc(100% - 130px);overflow-y:auto;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 4px 18px rgba(15,23,42,.10)}
-#params h3{margin:0 0 8px;font-size:13px}
-#params .prow{margin:9px 0}
-#params .plabel{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:3px}
-#params .plabel b{color:var(--ink);font-weight:600}
-#params input[type=range]{width:100%;accent-color:var(--blue)}
-#params input[type=color]{width:100%;height:30px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:2px}
-#partsList{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;font-size:11px;color:var(--mut);line-height:1.7;word-break:break-word}
-@media(max-width:820px){#params{width:180px;top:48px}}
-#codePanel{position:absolute;top:52px;right:14px;width:min(540px,calc(100% - 28px));max-height:calc(100% - 130px);display:none;flex-direction:column;background:rgba(15,23,42,.97);color:#e2e8f0;border-radius:16px;box-shadow:0 12px 34px rgba(15,23,42,.28);z-index:6;overflow:hidden}
-#codePanel.open{display:flex}
-#codeHead{display:flex;align-items:center;gap:7px;padding:11px 12px;border-bottom:1px solid rgba(255,255,255,.14);flex-wrap:wrap}
-#codeHead b{font-size:13px;margin-right:auto}
-.cbtn{border:1px solid rgba(255,255,255,.25);background:transparent;color:#e2e8f0;border-radius:99px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer}
-.cbtn.active{background:#2563eb;border-color:#2563eb;color:#fff}
-#codeBody{margin:0;padding:14px;overflow:auto;font:12px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;tab-size:2}
-@media(max-width:820px){#codePanel{top:48px;right:8px;width:calc(100% - 16px);max-height:calc(100% - 120px)}}
-#badge{position:absolute;top:14px;left:14px;background:#fff;border:1px solid var(--line);border-radius:99px;padding:6px 13px;font-size:12px;color:var(--mut)}
-#hint{position:absolute;top:14px;right:14px;font-size:12px;color:var(--mut);background:rgba(255,255,255,.85);padding:6px 10px;border-radius:99px}
-#panel{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
-#panel .box{background:#fff;border-radius:18px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;padding:24px}
-#panel h2{margin:0 0 6px;font-size:20px}#panel p{color:var(--mut);font-size:14px;line-height:1.6}
-#panel label{display:block;font-size:13px;font-weight:700;margin:12px 0 5px}
-#panel input,#panel select,#panel textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px;font:inherit}
-#payload{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-size:12px;line-height:1.6;overflow-x:auto;white-space:pre}
-.row{display:flex;gap:9px;margin-top:16px;flex-wrap:wrap}
-@media(max-width:820px){main{flex-direction:column;height:auto}#stage{order:-1;height:52vh;flex:none}#chat{width:100%;min-width:0;border-right:0;height:calc(48vh - 57px)}#hint{display:none}}
-#gate{position:fixed;inset:0;background:rgba(251,252,254,.97);z-index:50;display:none;align-items:center;justify-content:center;padding:24px}
-#gate .box{max-width:440px;text-align:center;background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:36px 28px;box-shadow:0 20px 50px rgba(15,23,42,.12)}
-#gate h2{margin:0 0 10px;font-size:26px}#gate p{color:#475569;line-height:1.6}
-#gate button{background:#2563eb;color:#fff;border:0;border-radius:999px;padding:12px 28px;font-size:16px;font-weight:700;cursor:pointer;margin:6px}
-#gate button.alt{background:#fff;color:#2563eb;border:1px solid #2563eb}
-#gate button:disabled{opacity:.45;cursor:not-allowed}
+:root{--blue:#174dde;--ink:#14223c;--mut:#4d607c;--line:#d9e2ee;--bg:#f2f5fa}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--bg);font-family:system-ui,"PingFang HK","Microsoft JhengHei",sans-serif}
+button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.46;cursor:default}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(16px,calc((100% - 1420px)/2));background:white;border-bottom:1px solid var(--line)}
+.logo{font-size:15px;font-weight:850;color:var(--blue);text-decoration:none}.spacer{flex:1}
+.langswitch{display:flex;gap:3px;background:#edf2f9;border-radius:10px;padding:3px}
+.langswitch button{border:0;background:none;color:var(--mut);padding:6px 9px;border-radius:7px;font-size:12px;font-weight:700}
+.langswitch button.active{background:white;color:var(--blue)}
+main{max-width:1460px;margin:auto;padding:20px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 285px}
+.studio-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.eyebrow{font-size:11px;font-weight:850;letter-spacing:.11em;text-transform:uppercase;color:var(--blue);margin:0 0 3px}
+h1{margin:0;font-size:clamp(22px,4vw,34px);line-height:1.12}
+#toolbar,.tools,.row{display:flex;gap:7px;flex-wrap:wrap}
+.tbtn,.chip{border:1px solid var(--line);background:white;border-radius:9px;padding:8px 11px;color:var(--ink);font-size:13px;font-weight:700}
+.tbtn.primary,#send{background:var(--blue);color:white;border-color:var(--blue)}
+#stage,#inspector,#chat{min-width:0;border:1px solid var(--line);background:white;border-radius:15px}
+#stage{overflow:hidden;display:flex;flex-direction:column}
+.stage-head{padding:8px 10px;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#badge{color:var(--mut);font-size:12px;font-weight:650}
+#view{position:relative;height:clamp(410px,56vh,720px);overflow:hidden;background:#e5edf8}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+#hint{position:absolute;z-index:1;bottom:10px;left:10px;max-width:calc(100% - 20px);padding:5px 8px;border-radius:6px;background:#ffffffed;color:var(--mut);font-size:12px;pointer-events:none}
+#inspector{padding:13px;max-height:calc(clamp(410px,56vh,720px) + 50px);overflow:auto}
+#inspector h2,#inspector h3{font-size:14px;margin:0 0 9px}
+#inspector h3{margin-top:13px}
+#inspector p{color:var(--mut);font-size:13px;line-height:1.45;margin:8px 0}
+#partList{display:grid;gap:4px;max-height:130px;overflow:auto}
+.part{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;border:1px solid var(--line);border-radius:7px;background:white;color:var(--ink);padding:5px 8px;font-size:13px}
+.part[aria-pressed=true]{color:var(--blue);border-color:var(--blue);background:#eff4ff}
+.swatch{width:12px;height:12px;border-radius:50%;border:1px solid #8797ac;flex:none}
+.addPart{display:flex;gap:5px;margin:8px 0}.addPart select{flex:1;min-width:0}
+#inspector input:not([type=range]),#inspector select,#mode,#prompt{min-height:34px;min-width:0;border:1px solid var(--line);border-radius:7px;color:var(--ink);background:white;padding:5px 7px}
+#editor{padding:10px 0;border-block:1px solid var(--line)}
+#editor .axes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-bottom:8px}
+#editor label,.plabel{display:block;color:var(--mut);font-size:12px;font-weight:650}
+#editor input,#editor select,#params input{width:100%}
+#editor .finish{display:grid;grid-template-columns:1fr 2fr;gap:7px;margin-bottom:9px}
+#deletePart{color:#a62836}
+#params .prow{margin:7px 0}
+#params .plabel{display:flex;justify-content:space-between;gap:4px}
+#params input[type=range]{accent-color:var(--blue)}
+#chat{grid-column:1/-1;padding:12px;display:grid;gap:9px}
+#composer,#examples{display:flex;gap:7px}
+#examples{flex-wrap:wrap;align-items:center}
+#examplesTitle{font-size:12px;font-weight:750;color:var(--mut)}
+.chip{border-radius:999px;background:#f7f9fd;padding:5px 10px}
+.chip:hover,.tbtn:hover:not(:disabled){border-color:var(--blue)}
+#prompt{flex:1;padding:8px 10px;font-size:16px;min-height:40px}
+#send{min-width:78px}
+#msgs{display:grid;gap:3px;max-height:94px;overflow:auto;color:var(--mut);font-size:13px;line-height:1.4}
+#msgs:empty{display:none}
+.status{margin:0;overflow-wrap:anywhere}.status strong{color:var(--ink);font-size:12px}
+#panel,#gate{position:fixed;inset:0;background:#14223c88;display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#gate{z-index:30;text-align:center}
+#panel .box,#gate .box{background:white;border:1px solid var(--line);border-radius:15px;max-width:500px;width:100%;max-height:92dvh;overflow:auto;padding:20px}
+#panel h2,#gate h2{margin:0 0 6px;font-size:21px}
+#panel p,#gate p{color:var(--mut);font-size:14px;line-height:1.55}
+#panel label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+#panel input,#panel select,#panel textarea{width:100%;border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit}
+.row{margin-top:12px}
+@media(max-width:760px){main{display:flex;flex-direction:column;padding:10px;gap:9px}header{padding:8px 10px}#view{height:clamp(290px,47vh,420px)}#chat{order:2}#inspector{order:3;max-height:none}#toolbar{width:100%}}
+@media(max-width:420px){#composer{display:grid;grid-template-columns:1fr 1fr}#prompt{grid-column:1/-1}#send{width:100%}}
 </style>
 <script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
@@ -1679,61 +1695,68 @@ main{display:flex;height:calc(100vh - 57px)}
 </head>
 <body>
 <header>
-  <div class="logo"><span id="logoA"></span><span class="blue">3D</span></div>
-  <h1 id="headline"></h1>
+  <a href="/" class="logo" id="logoA"></a>
   <div class="spacer"></div>
   <div class="langswitch" id="langswitch">
-    <button data-lang="en">EN</button><button data-lang="zh-Hant">繁體</button><button data-lang="zh-Hans">簡體</button>
+    <button type="button" data-lang="en">EN</button><button type="button" data-lang="zh-Hant">繁體</button><button type="button" data-lang="zh-Hans">簡體</button>
   </div>
 </header>
 <main>
-  <section id="chat">
-    <div id="msgs"></div>
-    <div id="examples"></div>
-    <form id="composer">
-      <input id="prompt" autocomplete="off" maxlength="300">
-      <button id="send" type="submit"></button>
-    </form>
-  </section>
-  <section id="stage">
-    <div id="view"></div>
-    <div id="badge"></div>
-    <div id="params"></div>
-    <aside id="codePanel" aria-label="Code">
-      <div id="codeHead"><b id="codeTitle"></b>
-        <button class="cbtn active" id="codeTabJson" type="button">JSON DSL</button>
-        <button class="cbtn" id="codeTabPy" type="button">Python</button>
-        <button class="cbtn" id="codeCopy" type="button"></button>
-        <button class="cbtn" id="codeDownload" type="button"></button>
-        <button class="cbtn" id="codeClose" type="button">×</button>
-      </div>
-      <pre id="codeBody"></pre>
-    </aside>
-    <div id="hint"></div>
+  <div class="studio-head">
+    <div><p class="eyebrow" id="eyebrow"></p><h1 id="headline"></h1></div>
     <div id="toolbar">
-      <button class="tbtn" id="codeBtn" type="button"></button>
       <button class="tbtn" id="downloadBtn" type="button"></button>
       <button class="tbtn primary" id="submitBtn" type="button"></button>
-      <button class="tbtn" id="resetBtn" type="button"></button>
     </div>
+  </div>
+  <section id="stage" aria-labelledby="badge">
+    <div class="stage-head">
+      <span id="badge"></span>
+      <div class="tools">
+        <button class="tbtn" id="undoBtn" type="button"></button>
+        <button class="tbtn" id="redoBtn" type="button"></button>
+        <button class="tbtn" id="fitBtn" type="button"></button>
+        <button class="tbtn" id="reviewBtn" type="button"></button>
+      </div>
+    </div>
+    <div id="view"><div id="hint"></div></div>
+  </section>
+  <aside id="inspector">
+    <h2 id="partsTitle"></h2>
+    <div id="partList"></div>
+    <div class="addPart"><select id="shape"></select><button class="tbtn" id="addPart" type="button"></button></div>
+    <div id="editor"></div>
+    <div id="params"></div>
+  </aside>
+  <section id="chat">
+    <form id="composer">
+      <input id="prompt" autocomplete="off" maxlength="300" required>
+      <select id="mode"></select>
+      <button class="tbtn" id="send" type="submit"></button>
+    </form>
+    <div id="examples"><span id="examplesTitle"></span></div>
+    <div id="msgs" role="log" aria-live="polite"></div>
   </section>
 </main>
 <div id="gate"><div class="box"><h2 id="gateTitle"></h2><p id="gateText"></p>
 <label style="display:flex;gap:9px;align-items:flex-start;text-align:left;font-size:14px;line-height:1.55;margin:16px 0"><input type="checkbox" id="gateAgree" style="margin-top:3px;width:17px;height:17px;flex:none"><span id="gateAgreeText"></span></label>
-<button id="gateLogin" type="button"></button><button id="gateSignup" class="alt" type="button"></button>
-<p><a href="/" id="gateHome"></a></p></div></div>
+<button id="gateLogin" class="tbtn primary" type="button"></button> <button id="gateSignup" class="tbtn" type="button"></button>
+<p><button id="gateClose" class="tbtn" type="button"></button></p></div></div>
 <div id="panel"><div class="box" id="panelBox"></div></div>
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 /*PURE-START*/
 // ---- Scene spec: the only thing an LLM is ever allowed to output. ----
 // { name, name_zh, category, parts: [{shape,size:[w,h,d],pos:[x,y,z],
 //   rot:[deg,deg,deg], color:"#rrggbb", label?, labelColor?}] }
 // Shapes are whitelisted primitives; no LLM code is ever evaluated.
-const SHAPES = ["box","cylinder","sphere","cone","torus","plane"];
+const SHAPES = ["box","cylinder","sphere","cone","torus","plane","rounded_box","capsule","tube","lathe","extrude"];
+const MATERIALS = ["matte","neon","glass","chrome","wood"];
 const CATEGORIES = ["transport","food","street","culture","buildings","convenience"];
 const MAX_PARTS = 60;
 const clamp = (v,lo,hi)=>Math.min(hi,Math.max(lo,v));
@@ -1781,6 +1804,14 @@ function validateParts(rawParts, params){
       size: vec(p.size,0.02,6,[1,1,1]), pos: vec(p.pos,-5,5,[0,0.5,0]),
       rot: vec(p.rot,-360,360,[0,0,0]),
       color: COLOR_RE.test(p.color||"") ? p.color.toLowerCase() : "#cccccc" };
+    if(MATERIALS.includes(p.material)) part.material = p.material;
+    if(["tube","lathe","extrude"].includes(p.shape) && Array.isArray(p.profile)){
+      const dimensions = p.shape==="tube" ? 3 : 2;
+      const min = p.shape==="lathe" ? 0 : -1;
+      const points = p.profile.slice(0,16).filter(point=>Array.isArray(point) && point.length===dimensions && point.every(Number.isFinite));
+      if(points.length>=(p.shape==="extrude"?3:2))
+        part.profile = points.map(point=>point.map(value=>clamp(value,min,1)));
+    }
     if(Array.isArray(p.pivot)) part.pivot = vec(p.pivot,-5,5,part.pos);
     if(typeof p.label==="string" && p.label.trim()){
       part.label = p.label.trim().slice(0,24);
@@ -1835,6 +1866,7 @@ function resolveSpec(spec){
     }
     for(let i=0;i<count && out.length<160;i++){
       const c = JSON.parse(JSON.stringify(p));
+      c.sourceId = p.id;
       delete c.bindings; delete c.repeat;
       for(const b of (p.bindings||[])){
         const par = params[b.param]; if(!par) continue;
@@ -1854,38 +1886,6 @@ function resolveSpec(spec){
     }
   }
   return out;
-}
-// Apply an LLM diff: parameter changes + named part add/remove. The result
-// is re-validated as a full spec, so a bad diff can never reach the renderer.
-function applyDiff(spec, diff){
-  if(!spec || !diff || typeof diff!=="object") return { ok:false, error:"diff required" };
-  const next = JSON.parse(JSON.stringify(spec));
-  const changed = [];
-  if(Array.isArray(diff.changes)){
-    for(const ch of diff.changes.slice(0,12)){
-      const par = (next.parameters||[]).find(p=>p.key===(ch&&ch.param));
-      if(!par) continue;
-      if(par.type==="color"){
-        if(COLOR_RE.test(ch.value||"")){ par.value = ch.value.toLowerCase(); changed.push(par.key); }
-      } else if(Number.isFinite(Number(ch.value))){
-        par.value = clamp(Number(ch.value), par.min, par.max); changed.push(par.key);
-      }
-    }
-  }
-  if(Array.isArray(diff.remove_ids) && diff.remove_ids.length){
-    const rm = new Set(diff.remove_ids.map(String));
-    next.parts = next.parts.filter(p=>!rm.has(p.id));
-    if(rm.size) changed.push("remove:"+[...rm].join(","));
-  }
-  if(Array.isArray(diff.add_parts) && diff.add_parts.length){
-    next.parts = next.parts.concat(diff.add_parts.slice(0,20));
-    changed.push("add:"+diff.add_parts.length);
-  }
-  if(typeof diff.name==="string" && diff.name.trim()) next.name = diff.name.trim().slice(0,120);
-  if(typeof diff.name_zh==="string" && diff.name_zh.trim()) next.name_zh = diff.name_zh.trim().slice(0,120);
-  if(!changed.length) return { ok:false, error:"diff changed nothing" };
-  const v = validateSpec(next);
-  return v.ok ? { ok:true, spec:v.spec, changed } : v;
 }
 
 const COLORS = [
@@ -1910,6 +1910,19 @@ function localGenerate(prompt){
   const has = (...ks)=>ks.some(k=>t.includes(k));
   const col = findColor(t);
   const quoted = (String(prompt).match(/[「『"“]([^」』"”]{1,24})[」』"”]/)||[])[1];
+
+  if(has("霓虹招牌","neon shop sign","neon sign")){
+    const accent=col||"#fa418c";
+    return {name:"Neon shop sign",name_zh:"霓虹招牌",category:"street",parts:[
+      P("rounded_box",[2.6,1.2,0.22],[0,1.58,0],"#20183d",{id:"sign",label:quoted||"香港",labelColor:accent}),
+      P("capsule",[2.72,0.09,0.10],[0,2.16,0.13],accent,{id:"top-neon",material:"neon"}),
+      P("capsule",[2.72,0.09,0.10],[0,1,0.13],accent,{id:"bottom-neon",material:"neon"}),
+      P("tube",[0.16,0.62,0.16],[-1.24,1.58,0.13],"#50e3f3",{id:"left-neon",material:"neon"}),
+      P("tube",[0.16,0.62,0.16],[1.24,1.58,0.13],"#50e3f3",{id:"right-neon",material:"neon"}),
+      P("rounded_box",[0.18,1.05,0.16],[0,0.55,-0.1],"#abb9c9",{id:"post",material:"chrome"}),
+      P("extrude",[1.35,0.14,0.52],[0,0.07,-0.1],"#83583c",{id:"base",material:"wood"})
+    ]};
+  }
 
   if(has("小巴牌","小巴站牌","minibus sign","minibus stop")){
     const main = col || "#d92323";
@@ -2078,7 +2091,7 @@ function localGenerate(prompt){
 function applyParamEdit(spec, prompt){
   if(!spec || !Array.isArray(spec.parameters)) return null;
   const t = String(prompt||"").toLowerCase();
-  const numMatch = t.match(/-?\d+(\.\d+)?/);
+  const numMatch = t.match(/-?(?:\\d+\\.?\\d*|\\.\\d+)/);
   const synonyms = { lid_angle:["蓋","盖","lid","打開","打开","開蓋","开盖"],
     coin_count:["金幣","金币","coin"], width:["闊度","宽度","width"],
     overall_scale:["整體","整体","overall"] };
@@ -2098,8 +2111,12 @@ function applyParamEdit(spec, prompt){
     break;
   }
   if(!changes.length) return null;
-  const r = applyDiff(spec, { changes });
-  return r.ok ? { spec:r.spec, note:"param:"+changes.map(c=>c.param).join(",") } : null;
+  const next=structuredClone(spec);
+  for(const change of changes){
+    const par=next.parameters.find(p=>p.key===change.param);
+    par.value=clamp(change.value,par.min,par.max);
+  }
+  return {spec:next,note:"param:"+changes.map(c=>c.param).join(",")};
 }
 // Follow-up edits applied to the current spec (colour / scale / base / label).
 // Returns {spec, note} or null when the message is not an edit.
@@ -2160,95 +2177,54 @@ function applyEdit(spec, prompt){
   }
   return null;
 }
-const OBJECT_KEYWORDS = ["小巴","雞蛋仔","鸡蛋仔","eggette","維他奶","维他奶","vitasoy","雪糕筒","traffic cone",
-  "的士","taxi","燈籠","灯笼","lantern","麻雀","麻将","mahjong","奶茶","milk tea","魚蛋","鱼蛋","fish ball",
-  "八達通","八达通","octopus","巴士","bus","電車","电车","tram","寶箱","宝箱","treasure","chest"];
-function isEditPrompt(spec, prompt){
-  if(!spec) return false;
-  const t = String(prompt||"").toLowerCase();
-  if(applyParamEdit(spec, prompt)) return true;
-  if(OBJECT_KEYWORDS.some(k=>t.includes(k))) return false;
-  return applyEdit(spec, prompt) !== null;
-}
 /*PURE-END*/
 
-// ---- Deployed AI endpoint (leave empty for local-template-only prototype) ----
-// When deployed: POST {prompt, spec} -> {spec, model}. Any failure, timeout or
-// invalid spec falls back to the local template generator above.
 const VIBE_API = "/api/v1/vibe";
 const SUBMIT_API = "/api/v1/submissions";
 
 const I18N = {
-  "zh-Hant": {
-    logoA:"香港", headline:"講一句，整件香港物件出嚟",
-    welcome:"你好！講一句你想要咩香港物件，我即刻整俾你睇。整好之後可以再叫我改，滿意就提交去資料庫審核。",
-    placeholder:"例如：紅色小巴牌，寫住「旺角」", send:"生成",
-    examples:["紅色小巴牌","寶箱","雞蛋仔檔","維他奶","雪糕筒","綠色電車"],
-    download:"下載 GLB", submit:"提交到資料庫", reset:"重置", showCode:"</> 睇 Code", hideCode:"收起 Code", codeTitle:"參數化 Code（即時更新）", copyCode:"複製", downloadCode:"下載", copiedCode:"複製咗 ✓",
-    badgeLocal:"本地模板模式（AI 未成功）", badgeAi:"AI 生成模式（失敗時用本地模板）",
-    hint:"拖動旋轉 · 滾輪縮放", paramsTitle:"參數（拉 slider 即時改）", partsTitle:"零件",
-    madeLocal:"整好啦！想改嘅話可以講「大啲」「轉藍色」或者「加個底座」。",
-    madeAi:"整好啦！左邊有參數 slider 可以即時改，或者直接講「蓋打開多啲」呢類修改。",
-    edited:"改好啦，仲想點改？",
-    editNotes:{"base-added":"加咗底座。","base-exists":"已經有底座啦。","label-changed":"改咗字。",
-      "scaled-up":"放大咗。","scaled-down":"縮細咗。","taller":"整高咗。","wider":"整闊咗。","recoloured":"轉咗色。"},
-    engineLocal:"本地模板生成", engineAi:"AI 生成", engineEdit:"本地修改",
-    resetMsg:"重置咗。講一句新嘅嚟試吓啦。",
-    panelTitle:"提交到資料庫", panelNote:"提交後會先經審核，批咗先會公開。下面係會送去投稿介面嘅完整內容。",
-    fName:"名稱（英文）", fTitleZh:"名稱（中文）", fCategory:"類別", fThemes:"主題（逗號分隔）",
-    fDesc:"描述", fTags:"標籤（逗號分隔）", fAuthor:"作者", fLicence:"授權",
-    payloadTitle:"會送出嘅內容", confirm:"確認提交", close:"關閉", copy:"複製內容",
-    copied:"複製咗", authorDefault:"", descDefault:"用一句說話生成嘅香港物件，經人手調整。",
-    categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建築",convenience:"便利店"},
+  en:{
+    logoA:"Hong Kong ",placeholder:"e.g. a red minibus sign saying Mong Kok",send:"Generate",
+    examples:["Red minibus sign","Neon shop sign","Treasure chest","Eggette stall","Vitasoy bottle","Green tram"],
+    download:"Download GLB",hint:"Drag to orbit · Scroll or pinch to zoom · Tap to select",
+    badgeLocal:"AI is unavailable. A local template was used.",
+    panelTitle:"Submit to Catalog",panelNote:"Your model, preview and parametric design will be public if approved.",
+    fName:"English name",fTitleZh:"Chinese name",fCategory:"Category",fDesc:"Description",fLicence:"Licence",
+    accountAuthor:"The author is taken from your signed-in account.",uploadTooLarge:"The model or preview exceeds the upload limit.",
+    confirm:"Send for review",close:"Close",descDefault:"Made in the Hong Kong 3D studio.",
+    invalid:"English and Chinese names are required.",submitting:"Submitting…",submitted:"Submitted for review",failed:"Submission failed",
+    categories:{transport:"Transport",food:"Food",street:"Street",culture:"Culture",buildings:"Buildings",convenience:"Convenience store"}
   },
-  "zh-Hans": {
-    logoA:"香港", headline:"说一句，做出一件香港物件",
-    welcome:"你好！说一句你想要什么香港物件，我马上做给你看。做好之后可以再叫我改，满意就提交到资料库审核。",
-    placeholder:"例如：红色小巴牌，写着「旺角」", send:"生成",
-    examples:["红色小巴牌","宝箱","鸡蛋仔档","维他奶","雪糕筒","绿色电车"],
-    download:"下载 GLB", submit:"提交到资料库", reset:"重置", showCode:"</> 看 Code", hideCode:"收起 Code", codeTitle:"参数化 Code（实时更新）", copyCode:"复制", downloadCode:"下载", copiedCode:"复制了 ✓",
-    badgeLocal:"本地模板模式（AI 未成功）", badgeAi:"AI 生成模式（失败时用本地模板）",
-    hint:"拖动旋转 · 滚轮缩放", paramsTitle:"参数（拉 slider 即时改）", partsTitle:"零件",
-    madeLocal:"做好啦！想改的话可以说「大一点」「转蓝色」或者「加个底座」。",
-    madeAi:"做好啦！想改的话直接说就得。",
-    edited:"改好啦，还想怎么改？",
-    editNotes:{"base-added":"加了底座。","base-exists":"已经有底座啦。","label-changed":"改了字。",
-      "scaled-up":"放大了。","scaled-down":"缩小了。","taller":"做高了。","wider":"做宽了。","recoloured":"转了颜色。"},
-    engineLocal:"本地模板生成", engineAi:"AI 生成", engineEdit:"本地修改",
-    resetMsg:"重置啦。说一句新的来试试吧。",
-    panelTitle:"提交到资料库", panelNote:"提交后会先经审核，批准后才会公开。下面是会送去投稿接口的完整内容。",
-    fName:"名称（英文）", fTitleZh:"名称（中文）", fCategory:"类别", fThemes:"主题（逗号分隔）",
-    fDesc:"描述", fTags:"标签（逗号分隔）", fAuthor:"作者", fLicence:"授权",
-    payloadTitle:"会送出的内容", confirm:"确认提交", close:"关闭", copy:"复制内容",
-    copied:"复制了", authorDefault:"", descDefault:"用一句话生成的香港物件，经人手调整。",
-    categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建筑",convenience:"便利店"},
+  "zh-Hant":{
+    logoA:"香港",placeholder:"例如：紅色小巴牌，寫住「旺角」",send:"生成",
+    examples:["紅色小巴牌","霓虹招牌","寶箱","雞蛋仔檔","維他奶","綠色電車"],
+    download:"下載 GLB",hint:"拖動旋轉 · 滾動或捏合縮放 · 點擊選擇",
+    badgeLocal:"暫時無法使用 AI，已套用本地模板。",
+    panelTitle:"提交到目錄",panelNote:"模型、預覽圖及參數化設計通過審核後將會公開。",
+    fName:"英文名稱",fTitleZh:"中文名稱",fCategory:"分類",fDesc:"描述",fLicence:"授權",
+    accountAuthor:"作者以已登入帳戶為準。",uploadTooLarge:"模型或預覽圖超出上載大小限制。",
+    confirm:"提交審核",close:"關閉",descDefault:"於香港 3D 工作室製作。",
+    invalid:"請填寫英文名稱和中文名稱。",submitting:"提交中…",submitted:"已提交審核",failed:"提交失敗",
+    categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建築",convenience:"便利店"}
   },
-  "en": {
-    logoA:"Hong Kong ", headline:"Say it. Build a Hong Kong object.",
-    welcome:"Hi! Describe a Hong Kong object in one sentence and I will build it. Then ask me to change it, and submit it for review when you are happy.",
-    placeholder:"e.g. a red minibus sign saying Mong Kok", send:"Build",
-    examples:["Red minibus sign","Treasure chest","Eggette stall","Vitasoy bottle","Traffic cone","Green tram"],
-    download:"Download GLB", submit:"Submit to database", reset:"Reset", showCode:"</> Show Code", hideCode:"Hide Code", codeTitle:"Parametric code (live)", copyCode:"Copy", downloadCode:"Download", copiedCode:"Copied ✓",
-    badgeLocal:"Local template mode (AI unavailable)", badgeAi:"AI generation mode (local template fallback)",
-    hint:"Drag to rotate · Scroll to zoom", paramsTitle:"Parameters (drag to adjust)", partsTitle:"Parts",
-    madeLocal:"Done! Try “bigger”, “make it blue” or “add a base”.",
-    madeAi:"Done! Just tell me what to change.",
-    edited:"Updated. What next?",
-    editNotes:{"base-added":"Base added.","base-exists":"It already has a base.","label-changed":"Label changed.",
-      "scaled-up":"Scaled up.","scaled-down":"Scaled down.","taller":"Made taller.","wider":"Made wider.","recoloured":"Recoloured."},
-    engineLocal:"Local template", engineAi:"AI generated", engineEdit:"Local edit",
-    resetMsg:"Reset. Describe something new.",
-    panelTitle:"Submit to database", panelNote:"Submissions are reviewed before publishing. Below is the exact payload sent to the submissions API.",
-    fName:"Name (English)", fTitleZh:"Name (Chinese)", fCategory:"Category", fThemes:"Themes (comma separated)",
-    fDesc:"Description", fTags:"Tags (comma separated)", fAuthor:"Author", fLicence:"Licence",
-    payloadTitle:"Payload that would be sent", confirm:"Confirm submission", close:"Close", copy:"Copy payload",
-    copied:"Copied", authorDefault:"", descDefault:"Hong Kong object generated from one sentence, adjusted by hand.",
-    categories:{transport:"Transport",food:"Food",street:"Street",culture:"Culture",buildings:"Buildings",convenience:"Convenience store"},
-  },
+  "zh-Hans":{
+    logoA:"香港",placeholder:"例如：红色小巴牌，写着「旺角」",send:"生成",
+    examples:["红色小巴牌","霓虹招牌","宝箱","鸡蛋仔摊","维他奶","绿色电车"],
+    download:"下载 GLB",hint:"拖动旋转 · 滚动或捏合缩放 · 点击选择",
+    badgeLocal:"暂时无法使用 AI，已应用本地模板。",
+    panelTitle:"提交到目录",panelNote:"模型、预览图及参数化设计通过审核后将会公开。",
+    fName:"英文名称",fTitleZh:"中文名称",fCategory:"分类",fDesc:"描述",fLicence:"授权",
+    accountAuthor:"作者以已登录账户为准。",uploadTooLarge:"模型或预览图超出上传大小限制。",
+    confirm:"提交审核",close:"关闭",descDefault:"在香港 3D 工作室制作。",
+    invalid:"请填写英文名称和中文名称。",submitting:"提交中…",submitted:"已提交审核",failed:"提交失败",
+    categories:{transport:"交通",food:"食物",street:"街道",culture:"文化",buildings:"建筑",convenience:"便利店"}
+  }
 };
 const LICENCES = ["CC0","CC BY 4.0","CC BY-SA 4.0","CC BY-NC 4.0","own scan, check before commercial use","other, check before commercial use"];
 let lang = "zh-Hant";
 try{ const s = localStorage.getItem("hk3d-lang"); if(I18N[s]) lang = s; }catch(e){}
+const requestedLang = new URLSearchParams(location.search).get("lang");
+if(Object.hasOwn(I18N,requestedLang)) lang = requestedLang;
 const t = ()=>I18N[lang];
 const $ = id=>document.getElementById(id);
 const esc = s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -2260,18 +2236,22 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled = true;
 view.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#eef2f7");
+scene.background = new THREE.Color("#e5edf8");
+const pmrem = new THREE.PMREMGenerator(renderer);
+const room = new RoomEnvironment();
+scene.environment = pmrem.fromScene(room,0.04).texture;
+room.dispose(); pmrem.dispose();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
 camera.position.set(4.2, 3.0, 5.2);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0,1.1,0); controls.enableDamping = true;
 scene.add(new THREE.HemisphereLight(0xffffff, 0x94a3b8, 1.15));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(4,7,4); sun.castShadow = true; scene.add(sun);
-const ground = new THREE.Mesh(new THREE.CircleGeometry(6,48),
-  new THREE.MeshStandardMaterial({ color:"#dbe4ef", roughness:1 }));
-ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+sun.position.set(4,7,4); scene.add(sun);
+const grid = new THREE.GridHelper(24,48,0x91a9c5,0xb3c5db);
+scene.add(grid);
 let modelGroup = null;
+let outline = null;
 
 function labelTexture(part){
   const c = document.createElement("canvas"); c.width = 512; c.height = 320;
@@ -2289,31 +2269,73 @@ function labelTexture(part){
   tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   return tex;
 }
-function buildMesh(part){
+function buildGeometry(part){
   const [w,h,d] = part.size;
   let geo;
   switch(part.shape){
-    case "box": geo = new THREE.BoxGeometry(w,h,d); break;
-    case "cylinder": geo = new THREE.CylinderGeometry(w/2,w/2,h,36); break;
-    case "sphere": geo = new THREE.SphereGeometry(w/2,36,24); geo.scale(1,h/w,d/w); break;
-    case "cone": geo = new THREE.ConeGeometry(w/2,h,36); break;
-    case "torus": geo = new THREE.TorusGeometry(w/2, Math.max(h,d)/2, 18, 40); break;
-    case "plane": geo = new THREE.PlaneGeometry(w,h); break;
+    case "rounded_box": return new RoundedBoxGeometry(w,h,d,3,Math.min(w,h,d)*0.16);
+    case "box": return new THREE.BoxGeometry(w,h,d);
+    case "plane": return new THREE.PlaneGeometry(w,h);
+    case "cylinder": return new THREE.CylinderGeometry(w/2,w/2,h,36).scale(1,1,d/w);
+    case "sphere": return new THREE.SphereGeometry(w/2,36,24).scale(1,h/w,d/w);
+    case "cone": return new THREE.ConeGeometry(w/2,h,36).scale(1,1,d/w);
+    case "torus": geo = new THREE.TorusGeometry(0.35,0.15,16,40); break;
+    case "capsule": geo = new THREE.CapsuleGeometry(0.25,Math.max(0.01,h/w-0.5),8,24); break;
+    case "tube": {
+      const profile = (part.profile || [[-0.8,-0.6,0],[-0.6,0.5,0],[0.5,0.6,0],[0.8,-0.6,0]])
+        .filter((point,i,points)=>!i || point.some((value,j)=>value!==points[i-1][j]));
+      const points = profile.length>1 ? profile : [[-1,0,0],[1,0,0]];
+      const path = new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+      geo = new THREE.TubeGeometry(path,32,0.12,10,false); break;
+    }
+    case "lathe":
+      geo = new THREE.LatheGeometry((part.profile || [[0,0],[0.55,0],[0.75,0.15],[0.55,0.55],[0.85,1],[0.65,1],[0.42,0.45],[0,0.15]])
+        .map(p=>new THREE.Vector2(...p)),32); break;
+    case "extrude": {
+      const shape = new THREE.Shape((part.profile || [[-0.9,-0.8],[0.9,-0.8],[0.9,0.2],[0,0.95],[-0.9,0.2]])
+        .map(p=>new THREE.Vector2(...p)));
+      geo = new THREE.ExtrudeGeometry(shape,{depth:0.3,bevelEnabled:false,steps:1}); break;
+    }
   }
-  const base = { roughness:0.55, metalness:0.05 };
-  let mat;
+  geo.center();
+  const bounds = geo.boundingBox.getSize(new THREE.Vector3());
+  return geo.scale(w/(bounds.x||1),h/(bounds.y||1),d/(bounds.z||1));
+}
+function woodTexture(color){
+  const c = document.createElement("canvas"); c.width=128; c.height=128;
+  const g = c.getContext("2d");
+  g.fillStyle=color; g.fillRect(0,0,128,128);
+  for(let i=0;i<45;i++){
+    const x=i*131%128;
+    g.strokeStyle=i%3?"rgba(30,12,2,.18)":"rgba(255,219,174,.15)";
+    g.beginPath(); g.moveTo(x,-6); g.bezierCurveTo(x-9,35,x+10,85,x-3,134); g.stroke();
+  }
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
+}
+function buildMesh(part){
+  const settings = {
+    matte:{roughness:0.78,metalness:0},
+    neon:{roughness:0.36,metalness:0,emissive:part.color,emissiveIntensity:1.15},
+    glass:{roughness:0.15,metalness:0,transparent:true,opacity:0.36,depthWrite:false},
+    chrome:{roughness:0.19,metalness:0.95},
+    wood:{roughness:0.85,metalness:0}
+  }[part.material||"matte"];
+  const map = part.material==="wood" ? woodTexture(part.color) : null;
+  const mat = new THREE.MeshStandardMaterial({ ...settings,color:map?"#ffffff":part.color,map,
+    side:part.shape==="plane"?THREE.DoubleSide:THREE.FrontSide });
+  const mesh = new THREE.Mesh(buildGeometry(part), mat);
+  mesh.userData.partId = part.sourceId;
   if(part.label && part.label!=="__base__"){
-    const texMat = new THREE.MeshStandardMaterial({ ...base, map:labelTexture(part) });
-    const sideMat = new THREE.MeshStandardMaterial({ ...base, color:part.color });
-    mat = part.shape==="box" ? [sideMat,sideMat,sideMat,sideMat,texMat,texMat]
-        : part.shape==="plane" ? texMat : sideMat;
-    if(part.shape!=="box" && part.shape!=="plane") mat = texMat;
-  } else {
-    mat = new THREE.MeshStandardMaterial({ ...base, color:part.color,
-      side: part.shape==="plane" ? THREE.DoubleSide : THREE.FrontSide });
+    const [w,h,d] = part.size;
+    const tex = labelTexture(part);
+    const decal = new THREE.Mesh(new THREE.PlaneGeometry(w*0.92,h*0.9),
+      new THREE.MeshStandardMaterial({ ...settings,map:tex,side:THREE.DoubleSide,
+        ...(part.material==="neon"?{emissive:"#ffffff",emissiveMap:tex}:{}) }));
+    decal.position.z = part.shape==="plane" ? 0.002 : d/2+0.002;
+    mesh.add(decal);
   }
-  if(part.shape==="plane" && mat && !Array.isArray(mat)) mat.side = THREE.DoubleSide;
-  const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(...part.pos);
   mesh.rotation.set(...part.rot.map(v=>v*Math.PI/180));
   mesh.castShadow = true; mesh.receiveShadow = true;
@@ -2331,189 +2353,96 @@ function buildMesh(part){
   return mesh;
 }
 function renderSpec(spec, opts){
-  if(modelGroup){ scene.remove(modelGroup);
-    modelGroup.traverse(o=>{ o.geometry?.dispose(); }); }
+  if(modelGroup){
+    scene.remove(modelGroup);
+    modelGroup.traverse(o=>{
+      o.geometry?.dispose();
+      if(o.material){
+        o.material.map?.dispose();
+        if(o.material.emissiveMap!==o.material.map) o.material.emissiveMap?.dispose();
+        o.material.dispose();
+      }
+    });
+  }
   modelGroup = new THREE.Group();
   modelGroup.name = spec.name;
   resolveSpec(spec).forEach(p=>modelGroup.add(buildMesh(p)));
   const scalePar = (spec.parameters||[]).find(p=>p.key==="overall_scale");
   if(scalePar) modelGroup.scale.setScalar(scalePar.value);
   scene.add(modelGroup);
-  if(!(opts && opts.preserveCamera)){
-    const box = new THREE.Box3().setFromObject(modelGroup);
-    const centre = box.getCenter(new THREE.Vector3());
-    const size = box.getSize(new THREE.Vector3());
-    controls.target.copy(centre);
-    const dist = Math.max(size.x,size.y,size.z) * 2.4 + 2.2;
-    camera.position.set(centre.x+dist*0.62, centre.y+dist*0.45, centre.z+dist*0.78);
-  }
-  renderParams(spec);
-  if(typeof updateCodePanel==="function") updateCodePanel();
+  if(!opts?.preserveCamera) fitView();
+  updateOutline();
 }
 
-// ---- Show Code: live parametric DSL JSON + sand3d-style Python ----
-let codeTab = "json";
-function pyLiteral(v, indent){
-  const NL = String.fromCharCode(10);
-  indent = indent || 0;
-  const pad = "    ".repeat(indent), pad2 = "    ".repeat(indent+1);
-  if(v === null || v === undefined) return "None";
-  if(typeof v === "boolean") return v ? "True" : "False";
-  if(typeof v === "number") return String(Math.round(v*10000)/10000);
-  if(typeof v === "string") return JSON.stringify(v);
-  if(Array.isArray(v)){
-    if(!v.length) return "[]";
-    if(v.every(x=>typeof x!=="object")) return "["+v.map(x=>pyLiteral(x,indent)).join(", ")+"]";
-    return "["+NL+v.map(x=>pad2+pyLiteral(x,indent+1)).join(","+NL)+NL+pad+"]";
+function fitCamera(targetCamera, direction, aspect){
+  const box = new THREE.Box3().setFromObject(modelGroup);
+  const centre = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(0.1,box.getSize(new THREE.Vector3()).length()/2);
+  const v = THREE.MathUtils.degToRad(targetCamera.fov/2);
+  const half = Math.min(v,Math.atan(Math.tan(v)*aspect));
+  targetCamera.position.copy(centre).addScaledVector(direction.normalize(),radius/Math.sin(half)*1.12);
+  targetCamera.lookAt(centre);
+  return centre;
+}
+function fitView(){
+  controls.target.copy(fitCamera(camera,new THREE.Vector3(0.65,0.4,1),camera.aspect));
+  controls.update();
+}
+function updateOutline(){
+  if(outline){
+    scene.remove(outline); outline.geometry.dispose(); outline.material.dispose(); outline=null;
   }
-  const keys = Object.keys(v);
-  if(!keys.length) return "{}";
-  return "{"+NL+keys.map(k=>pad2+JSON.stringify(k)+": "+pyLiteral(v[k],indent+1)).join(","+NL)+NL+pad+"}";
+  if(!selectedId) return;
+  const box = new THREE.Box3();
+  modelGroup.traverse(obj=>{if(obj.userData.partId===selectedId) box.expandByObject(obj);});
+  if(box.isEmpty()) return;
+  outline=new THREE.Box3Helper(box,0x174dde);
+  outline.material.depthTest=false; outline.renderOrder=10; scene.add(outline);
 }
-function specToPython(spec){
-  const NL = String.fromCharCode(10);
-  const lines = [
-    "# "+(spec.name||"asset")+" / "+(spec.name_zh||""),
-    "# Parametric 3D-as-code generated by HK 3D Objects /create.",
-    "# Edit PARAMETERS (or PARTS) and re-run: pip install sand3d",
-    "import copy, math",
-    "import sand3d as s",
-    "",
-    "# --- Parameters: change these numbers, the model follows ---",
-  ];
-  (spec.parameters||[]).forEach(p=>{
-    lines.push(p.key+" = "+pyLiteral(p.value)+"  # "+(p.label_en||p.label||"")+
-      (p.type==="number" ? "  ["+p.min+" .. "+p.max+(p.unit||"")+"]" : ""));
-  });
-  lines.push("", "PARAMETERS = {");
-  (spec.parameters||[]).forEach(p=>lines.push("    "+JSON.stringify(p.key)+": "+p.key+","));
-  lines.push("}", "", "# --- Named parts with bindings to parameters ---",
-    "PARTS = "+pyLiteral(spec.parts,0), "",
-    "# --- Resolve bindings / repeat (same semantics as the web DSL) ---",
-    "def resolve(parts, params):",
-    "    out = []",
-    "    for part in parts:",
-    "        rep = part.get('repeat') or {}",
-    "        count = int(round(params.get(rep.get('count_param'), rep.get('count', 1)))) if rep else 1",
-    "        for i in range(max(0, min(count, 24))):",
-    "            c = copy.deepcopy(part)",
-    "            c.pop('bindings', None); c.pop('repeat', None)",
-    "            for b in part.get('bindings', []):",
-    "                if b['param'] not in params: continue",
-    "                if b['target'] == 'color': c['color'] = params[b['param']]; continue",
-    "                field, idx = b['target'].split('.')",
-    "                c[field][int(idx)] = params[b['param']] * b.get('scale', 1) + b.get('offset', 0)",
-    "            if rep and i:",
-    "                step = rep.get('step', [0, 0, 0])",
-    "                c['pos'] = [v + step[j]*i for j, v in enumerate(c['pos'])]",
-    "                if c.get('pivot'): c['pivot'] = [v + step[j]*i for j, v in enumerate(c['pivot'])]",
-    "                c['id'] = part['id'] + '-' + str(i+1)",
-    "            out.append(c)",
-    "    return out",
-    "",
-    "# --- Build with sand3d (metres in DSL -> mm, y-up -> z-up) ---",
-    "s.empty_scene(); s.units('mm')",
-    "objects = []",
-    "for p in resolve(PARTS, PARAMETERS):",
-    "    w, h, d = [v*1000 for v in p['size']]",
-    "    shape = p['shape']",
-    "    if shape == 'box': ob = s.box(p['id'], w, d, h)",
-    "    elif shape == 'cylinder': ob = s.cylinder(p['id'], w, h)",
-    "    elif shape == 'sphere': ob = s.sphere(p['id'], w)",
-    "    elif shape == 'cone': ob = s.cone(p['id'], w, h)",
-    "    elif shape == 'torus': ob = s.torus(p['id'], w, max(h, d))",
-    "    else: ob = s.box(p['id'], w, max(d, 2), h)  # plane -> thin box",
-    "    x, y, z = p['pos']",
-    "    rx, ry, rz = p.get('rot', [0, 0, 0])",
-    "    if p.get('pivot') and rx:  # rotate centre about the hinge (x axis)",
-    "        px, py, pz = p['pivot']; a = math.radians(rx)",
-    "        dy, dz = y-py, z-pz",
-    "        y = py + dy*math.cos(a) - dz*math.sin(a)",
-    "        z = pz + dy*math.sin(a) + dz*math.cos(a)",
-    "    s.at(ob, x=x*1000, y=z*1000, z=y*1000, rx=rx, ry=rz, rz=ry)",
-    "    s.material(ob, 'plastic', color=p.get('color', '#cccccc'))",
-    "    objects.append(ob)",
-    "root = s.group("+JSON.stringify(spec.name||"asset")+", *objects)",
-    "if PARAMETERS.get('overall_scale', 1) != 1: s.scale(root, PARAMETERS['overall_scale'])",
-    "s.export(root, "+JSON.stringify((spec.name||"asset").toLowerCase().replace(/[^a-z0-9]+/g,"-")+".glb")+")",
-  );
-  return lines.join(NL)+NL;
-}
-function currentCodeText(){
-  if(!currentSpec) return "";
-  return codeTab==="py" ? specToPython(currentSpec)
-    : JSON.stringify(currentSpec, null, 2)+String.fromCharCode(10);
-}
-function updateCodePanel(){
-  const panel = $("codePanel"); if(!panel) return;
-  $("codeBody").textContent = currentCodeText();
-  $("codeTabJson").classList.toggle("active", codeTab==="json");
-  $("codeTabPy").classList.toggle("active", codeTab==="py");
-  $("codeBtn").textContent = panel.classList.contains("open") ? t().hideCode : t().showCode;
-}
-function wireCodePanel(){
-  $("codeBtn").addEventListener("click", ()=>{
-    $("codePanel").classList.toggle("open"); updateCodePanel();
-  });
-  $("codeClose").addEventListener("click", ()=>{
-    $("codePanel").classList.remove("open"); updateCodePanel();
-  });
-  $("codeTabJson").addEventListener("click", ()=>{ codeTab="json"; updateCodePanel(); });
-  $("codeTabPy").addEventListener("click", ()=>{ codeTab="py"; updateCodePanel(); });
-  $("codeCopy").addEventListener("click", async ()=>{
-    try{ await navigator.clipboard.writeText(currentCodeText());
-      $("codeCopy").textContent = t().copiedCode;
-    }catch(e){ $("codeCopy").textContent = t().copyCode; }
-    setTimeout(()=>{ $("codeCopy").textContent = t().copyCode; }, 1800);
-  });
-  $("codeDownload").addEventListener("click", ()=>{
-    const ext = codeTab==="py" ? ".py" : ".json";
-    const blob = new Blob([currentCodeText()],
-      { type: codeTab==="py" ? "text/x-python" : "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = fileSlug()+ext; a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-  });
-}
-function renderParams(spec){
-  const box = $("params"); if(!box) return;
-  const d = t();
-  box.innerHTML = "";
-  const h = document.createElement("h3"); h.textContent = d.paramsTitle; box.appendChild(h);
-  (spec.parameters||[]).forEach(par=>{
-    const row = document.createElement("div"); row.className = "prow";
-    const lab = document.createElement("div"); lab.className = "plabel";
-    const name = document.createElement("span");
-    name.textContent = lang==="en" ? par.label_en : par.label;
-    const val = document.createElement("b");
-    const fmt = v=> par.type==="color" ? v : (Math.round(v*100)/100)+(par.unit||"");
-    val.textContent = fmt(par.value);
-    lab.appendChild(name); lab.appendChild(val); row.appendChild(lab);
-    const input = document.createElement("input");
-    if(par.type==="color"){ input.type="color"; input.value=par.value; }
-    else { input.type="range"; input.min=par.min; input.max=par.max;
-      input.step=par.step; input.value=par.value; }
-    input.setAttribute("aria-label", name.textContent);
-    input.addEventListener("input", ()=>{
-      par.value = par.type==="color" ? input.value : Number(input.value);
-      val.textContent = fmt(par.value);
-      renderSpec(currentSpec, { preserveCamera:true });
-    });
-    row.appendChild(input); box.appendChild(row);
-  });
-  const pl = document.createElement("div"); pl.id = "partsList";
-  pl.textContent = d.partsTitle+": "+spec.parts.map(p=>p.name).join(" · ");
-  box.appendChild(pl);
-}
+const raycaster = new THREE.Raycaster();
+let down;
+renderer.domElement.addEventListener("pointerdown",e=>{down=[e.clientX,e.clientY];});
+renderer.domElement.addEventListener("pointercancel",()=>{down=null;});
+renderer.domElement.addEventListener("pointerup",e=>{
+  if(!down || Math.hypot(e.clientX-down[0],e.clientY-down[1])>5 || e.button!==0 || busy){down=null;return;}
+  down=null;
+  const rect = renderer.domElement.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);
+  let object=raycaster.intersectObject(modelGroup,true)[0]?.object;
+  while(object && !object.userData.partId) object=object.parent;
+  selectPart(object?.userData.partId || null);
+});
 function resize(){
-  const w = view.clientWidth||1, h = view.clientHeight||1;
-  renderer.setSize(w,h); camera.aspect = w/h; camera.updateProjectionMatrix();
+  const w=view.clientWidth||1,h=view.clientHeight||1;
+  renderer.setSize(w,h,false); camera.aspect=w/h; camera.updateProjectionMatrix();
 }
-addEventListener("resize", resize); resize();
-renderer.setAnimationLoop(()=>{ controls.update(); renderer.render(scene,camera); });
+new ResizeObserver(resize).observe(view); resize();
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+
+function captureViews(){
+  const side=400;
+  const sheet=document.createElement("canvas"); sheet.width=2*side; sheet.height=side;
+  const ctx=sheet.getContext("2d");
+  const still=new THREE.PerspectiveCamera(42,1,0.1,150);
+  const ratio=renderer.getPixelRatio();
+  if(outline) outline.visible=false;
+  try{
+    renderer.setPixelRatio(1);renderer.setSize(side,side,false);
+    [[0,0,1],[0.65,0.4,1]].forEach((dir,i)=>{
+      fitCamera(still,new THREE.Vector3(...dir),1);
+      renderer.render(scene,still);
+      ctx.drawImage(renderer.domElement,i*side,0,side,side);
+    });
+    return sheet.toDataURL("image/jpeg",0.8);
+  }finally{
+    renderer.setPixelRatio(ratio);resize();
+    if(outline) outline.visible=true;
+    renderer.render(scene,camera);
+  }
+}
 
 
-// ---- Member gate: /create requires an Authgear account ----
+// ---- Authgear gate for AI and catalog submission ----
 const AUTHGEAR_ISSUER="https://glimpse-oich6w.authgear.cloud";
 const AUTHGEAR_CLIENT_ID="18324f953fd630b9";
 function authToken(){
@@ -2538,11 +2467,10 @@ const GATE_TEXT={
  "zh-Hans":{title:"Beta waitlist",text:"创建账户加入 Beta waitlist，管理员批准后才可用 AI 做 3D 物件和投稿。已批会员请登录。",login:"登录",signup:"加入 Beta waitlist",pending:"你已加入 Beta waitlist，审核中。批准后再回来即可使用。",home:"回首页",agreeA:"我同意",agreeAnd:"及",agreeB:"。",terms:"服务条款",privacy:"隐私政策"},
  "en":{title:"Beta waitlist",text:"Create an account to join the Beta waitlist. AI create unlocks after admin approval. Approved members, log in.",login:"Log in",signup:"Join Beta waitlist",pending:"You are on the Beta waitlist, pending approval. Come back after approval to use AI create.",home:"Back to home",agreeA:"I agree to the ",agreeAnd:" and ",agreeB:".",terms:"Terms of Service",privacy:"Privacy Policy"}};
 const CONSENT_VERSION="2026-12-19"; // keep in sync with homepage openAuthModal
-function showGate(){
+function showGate(pending=false){
   const g=GATE_TEXT[lang]||GATE_TEXT.en;
-  $("gateTitle").textContent=g.title; $("gateText").textContent=g.text;
+  $("gateTitle").textContent=g.title; $("gateText").textContent=pending?g.pending:g.text;
   $("gateLogin").textContent=g.login; $("gateSignup").textContent=g.signup;
-  $("gateHome").textContent=g.home;
   // Same consent gate as the homepage login modal: no tick, no login/signup.
   $("gateAgreeText").innerHTML=esc(g.agreeA)
     +'<a href="/terms?lang='+lang+'" target="_blank" rel="noopener" style="color:#2563eb">'+esc(g.terms)+'</a>'
@@ -2565,66 +2493,270 @@ async function gateLogin(page){
   const challenge=b64uBytes(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
   const state=b64uBytes(crypto.getRandomValues(new Uint8Array(16)).buffer);
   const redirect=location.origin+"/admin";
-  try{localStorage.setItem("hk3d-pkce",JSON.stringify({verifier,state,redirect_uri:redirect,issuer:AUTHGEAR_ISSUER,client_id:AUTHGEAR_CLIENT_ID,ret:"/create",ts:Date.now()}));}catch(e){}
+  const ret=location.pathname+location.search;
+  try{localStorage.setItem("hk3d-pkce",JSON.stringify({verifier,state,redirect_uri:redirect,issuer:AUTHGEAR_ISSUER,client_id:AUTHGEAR_CLIENT_ID,ret,ts:Date.now()}));}catch(e){}
   sessionStorage.setItem("hk3d-pkce-verifier",verifier);
   sessionStorage.setItem("hk3d-pkce-state",state);
-  sessionStorage.setItem("hk3d-auth-return","/create");
+  sessionStorage.setItem("hk3d-auth-return",ret);
   const q=new URLSearchParams({response_type:"code",client_id:AUTHGEAR_CLIENT_ID,redirect_uri:redirect,scope:"openid profile email",code_challenge:challenge,code_challenge_method:"S256",state,x_page:page});
+  rememberStudioDraft(ret,state);
   location.href=AUTHGEAR_ISSUER+"/oauth2/authorize?"+q.toString();
 }
 $("gateLogin").addEventListener("click",()=>gateLogin("login"));
 $("gateSignup").addEventListener("click",()=>gateLogin("signup"));
+$("gateClose").onclick=()=>{$("gate").style.display="none";};
 
-// ---- Chat + generation flow ----
-let currentSpec = null;
-function addMsg(text, who, engine){
-  const div = document.createElement("div");
-  div.className = "msg "+who; div.textContent = text;
-  if(engine){ const s=document.createElement("span"); s.className="eng"; s.textContent=engine; div.appendChild(s); }
-  $("msgs").appendChild(div); $("msgs").scrollTop = $("msgs").scrollHeight;
+const studioLabels = {
+  en:["Creation studio","${VIBE_HEADINGS["en"]}","Starter models","Model parts","Add","Select a part in the viewport or list.","Dimensions","Width","Height","Depth","Position","Color","Material","Delete part","Model settings","Undo","Redo","Fit view","Visual review","New model","Edit model","Starter model","AI draft","Generating…","Reviewing views","Corrections applied","No changes needed","Review unavailable. Your model is unchanged.","Download or submission could not be prepared.","Sign in for AI","Close","Visual review complete","Review limit reached"],
+  "zh-Hant":["創作工作室","${VIBE_HEADINGS["zh-Hant"]}","入門模型","模型零件","新增","點擊模型或清單以選擇零件。","尺寸","寬度","高度","深度","位置","顏色","材質","刪除零件","模型設定","復原","重做","重設視角","視覺檢查","新模型","修改模型","入門模型","AI 草稿","生成中…","檢查視角","已套用修正","毋須修改","暫時無法檢查，模型保持不變。","未能準備下載或投稿。","登入以使用 AI","關閉","視覺檢查完成","已達檢查次數上限"],
+  "zh-Hans":["创作工作室","${VIBE_HEADINGS["zh-Hans"]}","入门模型","模型零件","新增","点击模型或列表以选择零件。","尺寸","宽度","高度","深度","位置","颜色","材质","删除零件","模型设置","撤销","重做","重置视角","视觉检查","新模型","修改模型","入门模型","AI 草稿","生成中…","检查视角","已应用修正","无需修改","暂时无法检查，模型保持不变。","无法准备下载或投稿。","登录以使用 AI","关闭","视觉检查完成","已达检查次数上限"]
+};
+const labelKeys = "studio heading starter parts add pick dimensions width height depth position color material remove settings undo redo fit review create edit preset draft building reviewing patched clean unavailable exportError signIn close complete limit".split(" ");
+const ui = key => studioLabels[lang][labelKeys.indexOf(key)];
+const shapeNames = {
+  en:["Box","Cylinder","Sphere","Cone","Torus","Plane","Rounded box","Capsule","Curved tube","Lathed profile","Extruded profile"],
+  "zh-Hant":["方盒","圓柱","球體","圓錐","圓環","平面","圓角方盒","膠囊","曲管","旋轉曲面","拉伸截面"],
+  "zh-Hans":["方盒","圆柱","球体","圆锥","圆环","平面","圆角方盒","胶囊","曲管","旋转曲面","拉伸截面"]
+};
+const materialNames = {
+  en:["Matte","Neon","Glass","Chrome","Wood"],
+  "zh-Hant":["霧面","霓虹","玻璃","鍍鉻","木紋"],
+  "zh-Hans":["哑光","霓虹","玻璃","镀铬","木纹"]
+};
+const MAX_PASSES = 2;
+let currentSpec=null, selectedId=null, busy=false, premise="", source="preset";
+const past=[], future=[];
+const STUDIO_DRAFT_KEY="hk3d-vibe-signin-draft";
+const STUDIO_RETURN_KEY="hk3d-vibe-signin-return";
+const STUDIO_DRAFT_TTL=15*60*1000;
+
+function snapshot(){
+  return {spec:structuredClone(currentSpec),selectedId,premise,source};
 }
-async function fetchAiSpec(prompt, mode){
-  if(!VIBE_API) return null;
-  const ctrl = new AbortController();
-  const timer = setTimeout(()=>ctrl.abort(), 20000);
-  try{
-    const tok = authToken(); if(!tok){ showGate(); return null; }
-    const r = await fetch(VIBE_API, { method:"POST", signal:ctrl.signal,
-      headers:{ "Content-Type":"application/json", "Authorization":"Bearer "+tok },
-      body: JSON.stringify({ prompt, spec: currentSpec, lang, mode: mode||"create" }) });
-    if(r.status===401||r.status===403){ showGate(); const g=GATE_TEXT[lang]||GATE_TEXT.en; if(r.status===403)$("gateText").textContent=g.pending||g.text; return null; }
-    if(!r.ok){ $("badge").textContent=t().badgeLocal; return null; }
-    const data = await r.json();
-    const v = validateSpec(data.spec);
-    if(v.ok)$("badge").textContent=t().badgeAi;
-    return v.ok ? v.spec : null;
-  }catch(e){ $("badge").textContent=t().badgeLocal; return null; } finally{ clearTimeout(timer); }
+function rememberStudioDraft(ret,nonce){
+  const draft={ret,nonce,savedAt:Date.now(),current:snapshot(),prompt:$("prompt").value,mode:$("mode").value};
+  try{sessionStorage.setItem(STUDIO_DRAFT_KEY,JSON.stringify({...draft,past,future}));}
+  catch(e){
+    try{sessionStorage.setItem(STUDIO_DRAFT_KEY,JSON.stringify(draft));}catch(e){}
+  }
 }
-async function handlePrompt(prompt){
-  prompt = String(prompt||"").trim(); if(!prompt) return;
-  if(!authToken()){ showGate(); return; }
-  addMsg(prompt, "user");
-  $("send").disabled = true;
+function readStudioDraft(){
+  try{localStorage.removeItem(STUDIO_DRAFT_KEY);}catch(e){}
+  let draft,nonce;
   try{
-    if(isEditPrompt(currentSpec, prompt)){
-      const { spec, note } = applyEdit(currentSpec, prompt);
-      const v = validateSpec(spec);
-      if(v.ok){ currentSpec = v.spec; renderSpec(currentSpec);
-        addMsg(((t().editNotes[note]||(note.startsWith("param:")?"改咗參數 "+note.slice(6)+"。":"")))+" "+t().edited, "bot", t().engineEdit); return; }
+    const saved=sessionStorage.getItem(STUDIO_DRAFT_KEY);
+    nonce=sessionStorage.getItem(STUDIO_RETURN_KEY);
+    sessionStorage.removeItem(STUDIO_DRAFT_KEY);
+    sessionStorage.removeItem(STUDIO_RETURN_KEY);
+    draft=JSON.parse(saved);
+  }catch(e){return null;}
+  const ret=location.pathname+location.search;
+  if(!draft || !nonce || draft.nonce!==nonce || draft.ret!==ret || !authToken()) return null;
+  const age=Date.now()-draft.savedAt;
+  if(!Number.isFinite(draft.savedAt) || age<0 || age>STUDIO_DRAFT_TTL) return null;
+  const readState=state=>{
+    const result=validateSpec(state?.spec);
+    if(!result.ok) return null;
+    const {spec}=result;
+    return {spec,selectedId:spec.parts.some(p=>p.id===state.selectedId)?state.selectedId:null,
+      premise:typeof state.premise==="string"?state.premise.slice(0,300):"",source:state.source==="draft"?"draft":"preset"};
+  };
+  const state=readState(draft.current);
+  if(!state) return null;
+  for(const [items,history] of [[draft.past,past],[draft.future,future]]){
+    if(Array.isArray(items)) history.push(...items.slice(-40).map(readState).filter(Boolean));
+  }
+  return {state,prompt:typeof draft.prompt==="string"?draft.prompt.slice(0,300):"",mode:draft.mode==="edit"?"edit":"create"};
+}
+function restore(state,preserveCamera){
+  ({spec:currentSpec,selectedId,premise,source}=state);
+  renderSpec(currentSpec,{preserveCamera});
+  renderInspector();
+  updateToolbar();
+}
+function commit(spec,{selected=selectedId,design=premise,origin=source,preserveCamera=true}={}){
+  if(currentSpec){ past.push(snapshot()); if(past.length>40) past.shift(); }
+  future.length=0;
+  restore({spec,selectedId:selected,source:origin,premise:design},preserveCamera);
+}
+function travel(from,to){
+  if(busy || !from.length) return;
+  to.push(snapshot());
+  restore(from.pop(),false);
+}
+$("undoBtn").onclick=()=>travel(past,future);
+$("redoBtn").onclick=()=>travel(future,past);
+$("fitBtn").onclick=fitView;
+function updateToolbar(){
+  const presetIndex=source==="preset"
+    ?Object.values(I18N).map(locale=>locale.examples.indexOf(premise)).find(index=>index>=0)
+    :undefined;
+  const name=t().examples[presetIndex]??(lang==="en"?currentSpec.name:currentSpec.name_zh);
+  $("badge").textContent=name+" · "+ui(source);
+  $("undoBtn").disabled=busy||!past.length;
+  $("redoBtn").disabled=busy||!future.length;
+  for(const id of ["reviewBtn","addPart","send","downloadBtn","submitBtn"]) $(id).disabled=busy;
+  $("addPart").disabled=busy||currentSpec.parts.length>=MAX_PARTS;
+  for(const button of $("examples").querySelectorAll("button")) button.disabled=busy;
+}
+function setBusy(value){
+  busy=value;updateToolbar();renderInspector();
+}
+function selectPart(id){
+  selectedId=id;
+  updateOutline();renderInspector();
+}
+function partLabel(part){
+  const name = shapeNames[lang][SHAPES.indexOf(part.shape)];
+  return /^part-\\d+$/.test(part.name) ? name+" "+part.name.slice(5) : part.name;
+}
+function options(values,names,selected){
+  return values.map((v,i)=>"<option value='"+v+"'"+(v===selected?" selected":"")+">"+esc(names[i])+"</option>").join("");
+}
+function editPart(key, value, axis){
+  const next=structuredClone(currentSpec);
+  const part=next.parts.find(p=>p.id===selectedId);
+  if(axis===undefined) part[key]=value;
+  else part[key][axis]=value;
+  if(part.bindings){
+    part.bindings=part.bindings.filter(b=>b.target!==(axis===undefined?key:key+"."+axis));
+    if(!part.bindings.length) delete part.bindings;
+  }
+  if(JSON.stringify(next)!==JSON.stringify(currentSpec)) commit(next);
+}
+function renderInspector(){
+  if(!currentSpec) return;
+  const selected=currentSpec.parts.find(p=>p.id===selectedId);
+  const resolved=resolveSpec(currentSpec);
+  $("partList").replaceChildren(...currentSpec.parts.map(part=>{
+    const button=document.createElement("button");
+    button.type="button";button.className="part";button.textContent=partLabel(part);
+    button.setAttribute("aria-pressed",String(part.id===selectedId));button.disabled=busy;
+    button.onclick=()=>selectPart(part.id);
+    const swatch=document.createElement("span");swatch.className="swatch";
+    swatch.style.background=(resolved.find(p=>p.sourceId===part.id)||part).color;button.append(swatch);
+    return button;
+  }));
+  const shown=resolved.find(p=>p.sourceId===selectedId)||selected;
+  const axes=(key,names,min,max)=>"<div class='axes'>"+names.map((name,i)=>
+    "<label>"+name+"<input id='part-"+key+"-"+i+"' type='number' step='any' min='"+min+"' max='"+max+"' value='"+Math.round(shown[key][i]*1000)/1000+"'></label>").join("")+"</div>";
+  $("editor").innerHTML=!shown?"<p>"+ui("pick")+"</p>":
+    "<h3>"+esc(partLabel(selected))+"</h3><h3>"+ui("dimensions")+"</h3>"+
+    axes("size",[ui("width"),ui("height"),ui("depth")],0.02,6)+
+    "<h3>"+ui("position")+"</h3>"+axes("pos",["X","Y","Z"],-5,5)+
+    "<div class='finish'><label>"+ui("color")+"<input id='part-color' type='color' value='"+shown.color+"'></label>"+
+    "<label>"+ui("material")+"<select id='part-material'>"+options(MATERIALS,materialNames[lang],shown.material||"matte")+"</select></label></div>"+
+    "<button id='deletePart' class='tbtn' type='button'>"+ui("remove")+"</button>";
+  if(shown){
+    for(const [key,min,max] of [["size",0.02,6],["pos",-5,5]]){
+      for(let i=0;i<3;i++){
+        const input=$("part-"+key+"-"+i);
+        input.onchange=()=>editPart(key,num(input.value,min,max,shown[key][i]),i);
+      }
     }
-    const aiSpec = await fetchAiSpec(prompt, currentSpec && !OBJECT_KEYWORDS.some(k=>prompt.toLowerCase().includes(k)) ? "edit" : "create");
-    if(aiSpec){ currentSpec = aiSpec; renderSpec(currentSpec);
-      addMsg(t().madeAi, "bot", t().engineAi); return; }
-    const v = validateSpec(localGenerate(prompt));
-    currentSpec = v.spec; renderSpec(currentSpec);
-    addMsg(t().madeLocal, "bot", t().engineLocal);
-  } finally{ $("send").disabled = false; }
+    $("part-material").onchange=e=>editPart("material",e.target.value);
+    $("part-color").onchange=e=>editPart("color",e.target.value);
+    $("deletePart").onclick=()=>{
+      if(currentSpec.parts.length<2) return;
+      const next=structuredClone(currentSpec);
+      next.parts=next.parts.filter(p=>p.id!==selectedId);
+      commit(next,{selected:null});
+    };
+    $("deletePart").disabled=currentSpec.parts.length<2;
+  }
+  $("params").replaceChildren();
+  const heading=document.createElement("h3");heading.textContent=ui("settings");$("params").append(heading);
+  for(const par of currentSpec.parameters){
+    const row=document.createElement("label");row.className="prow";
+    const title=document.createElement("span");title.className="plabel";
+    const name=document.createElement("span");
+    name.textContent=par.key==="overall_scale" ? (lang==="en"?"Overall scale":lang==="zh-Hans"?"整体大小":"整體大小") : lang==="en"?par.label_en:par.label;
+    const val=document.createElement("b");
+    const input=document.createElement("input");
+    input.type=par.type==="color"?"color":"range";
+    if(par.type!=="color"){input.min=par.min;input.max=par.max;input.step=par.step;}
+    input.value=par.value;
+    const display=()=>{val.textContent=input.type==="color"?input.value:Number(input.value).toFixed(2)+(par.unit||"");};
+    input.oninput=display;display();
+    input.onchange=()=>{
+      const next=structuredClone(currentSpec);
+      next.parameters.find(p=>p.key===par.key).value=input.type==="color"?input.value:Number(input.value);
+      commit(next);
+    };
+    title.append(name,val);row.append(title,input);$("params").append(row);
+  }
+  if(busy) for(const el of $("inspector").querySelectorAll("input,select,button")) el.disabled=true;
+  else $("shape").disabled=false;
 }
-$("composer").addEventListener("submit", e=>{
-  e.preventDefault();
-  const v = $("prompt").value; $("prompt").value = "";
-  handlePrompt(v);
-});
+$("addPart").onclick=()=>{
+  const next=structuredClone(currentSpec);
+  const shape=$("shape").value;
+  const id="part-"+crypto.randomUUID().slice(0,8);
+  next.parts.push(P(shape,[0.6,0.6,0.6],[0,0.3,0],"#6b8df1",{id,name:shapeNames[lang][SHAPES.indexOf(shape)]}));
+  commit(next,{selected:id});
+};
+
+function addStatus(key,detail=""){
+  const line=document.createElement("p");line.className="status";
+  const title=document.createElement("strong");title.textContent=ui(key);line.append(title," "+detail);
+  $("msgs").append(line);
+  $("msgs").scrollTop=$("msgs").scrollHeight;
+  return line;
+}
+async function aiRequest(path,body){
+  const token=authToken(); if(!token){showGate();return null;}
+  try{
+    const response=await fetch(VIBE_API+path,{method:"POST",signal:AbortSignal.timeout(55000),
+      headers:{"Content-Type":"application/json",Authorization:"Bearer "+token}, body:JSON.stringify(body)});
+    if(response.status===401||response.status===403){showGate(response.status===403);return null;}
+    if(!response.ok) return null;
+    return await response.json();
+  }catch(e){return null;}
+}
+async function reviewModel(){
+  for(let pass=1;pass<=MAX_PASSES;pass++){
+    addStatus("reviewing",pass+"/"+MAX_PASSES);
+    const result=await aiRequest("/critique",{prompt:premise,spec:currentSpec,lang,image:captureViews()});
+    const checked=validateSpec(result?.spec);
+    if(!checked.ok){addStatus("unavailable");return;}
+    if(!result.changed){addStatus("clean",result.note);return;}
+    if(JSON.stringify(checked.spec)===JSON.stringify(currentSpec)){addStatus("clean",result.note);return;}
+    commit(checked.spec);
+    addStatus("patched",result.note);
+  }
+  addStatus("limit");
+}
+$("reviewBtn").onclick=async()=>{
+  if(!authToken()){showGate();return;}
+  $("msgs").replaceChildren();setBusy(true);
+  try{await reviewModel();}catch(e){addStatus("unavailable");}finally{setBusy(false);}
+};
+async function handlePrompt(prompt,mode){
+  if(!prompt || busy) return;
+  if(!authToken()){showGate();return;}
+  $("msgs").replaceChildren();setBusy(true);
+  try{
+    addStatus("building");
+    const result=await aiRequest("",{prompt,spec:mode==="edit"?currentSpec:null,lang,mode});
+    const checked=validateSpec(result?.spec);
+    if(checked.ok){
+      commit(checked.spec,{selected:null,design:prompt,origin:"draft",preserveCamera:mode==="edit"});
+      $("prompt").value="";
+      addStatus("draft",result.model);
+      try{await reviewModel();}catch(e){addStatus("unavailable");}
+      return;
+    }
+    if($("gate").style.display==="flex") return;
+    const local = mode==="edit" ? applyEdit(currentSpec,prompt)?.spec : localGenerate(prompt);
+    const fallback=validateSpec(local);
+    if(fallback.ok){
+      commit(fallback.spec,{selected:null,design:prompt,origin:"preset",preserveCamera:mode==="edit"});
+      $("prompt").value="";
+      addStatus("preset",t().badgeLocal);
+    }else addStatus("unavailable");
+  }finally{setBusy(false);}
+}
+$("composer").onsubmit=e=>{e.preventDefault();handlePrompt($("prompt").value.trim(),$("mode").value);};
 
 // ---- GLB export (real GLTFExporter, binary) ----
 async function exportGlbBlob(group = modelGroup){
@@ -2636,161 +2768,126 @@ function fileSlug(name = currentSpec?.name){
   return (name||"vibe-asset").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "vibe-asset";
 }
 $("downloadBtn").addEventListener("click", async ()=>{
-  if(!authToken()){ showGate(); return; }
   if(!modelGroup) return;
-  const blob = await exportGlbBlob();
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = fileSlug()+".glb"; a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
-});
-$("resetBtn").addEventListener("click", ()=>{
-  if(!authToken()){ showGate(); return; }
-  currentSpec = validateSpec(localGenerate(t().examples[0])).spec;
-  renderSpec(currentSpec); addMsg(t().resetMsg, "bot");
+  setBusy(true);
+  try{
+    const blob = await exportGlbBlob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = fileSlug()+".glb"; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  }catch(e){addStatus("exportError");}finally{setBusy(false);}
 });
 
 async function openPanel(){
-  if(!authToken()){ showGate(); return; }
-  if(!currentSpec||!modelGroup) return;
-  const d = t();
-  const spec = structuredClone(currentSpec);
-  const sourceSpec = JSON.stringify(spec);
-  const slug = fileSlug(spec.name);
-  const exportButton = $("submitBtn");
-  exportButton.disabled = true;
-  let glb, preview;
-  try {
+  if(!authToken()){showGate();return;}
+  const d=t();
+  const spec=structuredClone(currentSpec), slug=fileSlug();
+  setBusy(true);
+  try{
+    if(outline) outline.visible=false;
     renderer.render(scene,camera);
-    [glb,preview] = await Promise.all([exportGlbBlob(),new Promise(res=>renderer.domElement.toBlob(res,"image/png"))]);
-  } catch {
-    addMsg(lang==="en"?"Could not export the model. Try again.":"未能匯出模型，請再試。","bot");
-    return;
-  } finally { exportButton.disabled = false; }
-  const fields = {
-    name: spec.name, title_zh: spec.name_zh,
-    category: spec.category, themes: "", description: d.descDefault,
-    tags: "vibe-coded, procedural, parametric", licence: "CC BY 4.0",
-  };
-  const payloadText = ()=>[
-    "POST "+location.origin+SUBMIT_API,
-    "Content-Type: multipart/form-data", "",
-    ...Object.entries(fields).map(([k,v])=>k+": "+v),
-    "source_spec: "+sourceSpec,
-    "model: "+slug+".glb ("+glb.size+" bytes, max 20MB)",
-    "preview: "+(preview?slug+".png ("+preview.size+" bytes, max 5MB)":"—"),
-    "website: (honeypot, empty)",
-  ].join(String.fromCharCode(10));
-  $("panelBox").innerHTML =
-    "<h2>"+esc(d.panelTitle)+"</h2><p>"+esc(d.panelNote)+"</p>"
-    +"<label>"+esc(d.fName)+" *</label><input id='pf-name' maxlength='200' value='"+esc(fields.name)+"'>"
-    +"<label>"+esc(d.fTitleZh)+" *</label><input id='pf-title' maxlength='200' value='"+esc(fields.title_zh)+"'>"
-    +"<label>"+esc(d.fCategory)+"</label><select id='pf-cat'>"
-    + CATEGORIES.map(c=>"<option value='"+c+"'"+(c===fields.category?" selected":"")+">"+esc(d.categories[c])+"</option>").join("")+"</select>"
-    +"<label>"+esc(d.fThemes)+"</label><input id='pf-themes' maxlength='500' placeholder='street, transport'>"
-    +"<label>"+esc(d.fDesc)+"</label><textarea id='pf-desc' rows='2' maxlength='2000'>"+esc(fields.description)+"</textarea>"
-    +"<label>"+esc(d.fTags)+"</label><input id='pf-tags' maxlength='500' value='"+esc(fields.tags)+"'>"
-    +"<p>"+esc(lang==="en"?"The author is taken from your signed-in account.":"作者以已登入帳戶為準。")+"</p>"
-    +"<label>"+esc(d.fLicence)+"</label><select id='pf-lic'>"
-    + LICENCES.map(l=>"<option"+(l===fields.licence?" selected":"")+">"+esc(l)+"</option>").join("")+"</select>"
-    +"<label>"+esc(d.payloadTitle)+"</label><div id='payload'></div>"
-    +"<div id='submitMsg' role='status' style='margin:10px 0'></div><div class='row'><button class='tbtn primary' id='confirmBtn' type='button'>"+esc(d.confirm)+"</button>"
-    +"<button class='tbtn' id='copyBtn' type='button'>"+esc(d.copy)+"</button>"
-    +"<button class='tbtn' id='closeBtn' type='button'>"+esc(d.close)+"</button></div>";
-  const sync = ()=>{
-    fields.name = $("pf-name").value; fields.title_zh = $("pf-title").value;
-    fields.category = $("pf-cat").value; fields.themes = $("pf-themes").value;
-    fields.description = $("pf-desc").value; fields.tags = $("pf-tags").value;
-    fields.licence = $("pf-lic").value;
-    $("payload").textContent = payloadText();
-  };
-  ["pf-name","pf-title","pf-cat","pf-themes","pf-desc","pf-tags","pf-lic"]
-    .forEach(id=>$(id).addEventListener("input", sync));
-  sync();
-  $("confirmBtn").addEventListener("click", async ()=>{
-    sync();
-    const msg=$("submitMsg");
-    const token=authToken();
-    if(!token){ showGate(); return; }
-    if(!fields.name.trim()||!fields.title_zh.trim()){
-      msg.textContent = lang==="en" ? "Name and Chinese name are required." : "名稱同中文名必填。"; return; }
-    if(glb.size>20*1024*1024||preview?.size>5*1024*1024){
-      msg.textContent = lang==="en" ? "The model or preview exceeds the upload limit." : "模型或預覽圖超出上載大小限制。"; return; }
-    $("confirmBtn").disabled=true;
-    msg.textContent = lang==="en" ? "Submitting..." : "提交緊...";
-    try{
-      const fd=new FormData();
-      Object.entries(fields).forEach(([k,v])=>fd.append(k,v));
-      fd.append("website","");
-      fd.append("source_spec",sourceSpec);
-      fd.append("model",glb,slug+".glb");
-      if(preview)fd.append("preview",preview,slug+".png");
-      const r=await fetch(SUBMIT_API,{method:"POST",headers:{Authorization:"Bearer "+token},body:fd});
-      if(r.status===401){ $("confirmBtn").disabled=false; showGate(); return; }
-      const data=await r.json().catch(()=>({}));
-      if(r.ok&&data.ok){
-        msg.textContent = lang==="en" ? "Submitted for review (#"+data.id+"). It will go public after approval."
-          : "提交成功（#"+data.id+"），審核批咗先會公開。";
-      }else{
-        msg.textContent = (lang==="en"?"Submission failed: ":"提交失敗：")+(data.message||data.error||("HTTP "+r.status));
-        $("confirmBtn").disabled=false;
-      }
-    }catch(e){ msg.textContent="Error: "+e.message; $("confirmBtn").disabled=false; }
-  });
-  $("copyBtn").addEventListener("click", async ()=>{
-    try{ await navigator.clipboard.writeText(payloadText()); $("copyBtn").textContent = d.copied; }catch(e){}
-  });
-  $("closeBtn").addEventListener("click", ()=>{ $("panel").style.display="none"; });
-  $("panel").style.display = "flex";
+    const previewPromise=new Promise(resolve=>renderer.domElement.toBlob(resolve,"image/png"));
+    if(outline) outline.visible=true;
+    const [glb,preview]=await Promise.all([exportGlbBlob(),previewPromise]);
+    const field=(id,label,value)=>"<label for='"+id+"'>"+esc(label)+" *</label><input id='"+id+"' maxlength='200' value='"+esc(value)+"' required>";
+    $("panelBox").innerHTML="<h2 id='panelTitle'>"+esc(d.panelTitle)+"</h2><p>"+esc(d.panelNote)+"</p>"
+      +"<form id='catalogForm'>"
+      +field("pf-name",d.fName,spec.name)+field("pf-title",d.fTitleZh,spec.name_zh)
+      +"<label for='pf-cat'>"+esc(d.fCategory)+"</label><select id='pf-cat'>"
+      +options(CATEGORIES,CATEGORIES.map(c=>d.categories[c]),spec.category)+"</select>"
+      +"<label for='pf-desc'>"+esc(d.fDesc)+"</label><textarea id='pf-desc' rows='2' maxlength='2000'>"+esc(d.descDefault)+"</textarea>"
+      +"<p>"+esc(d.accountAuthor)+"</p>"
+      +"<label for='pf-lic'>"+esc(d.fLicence)+"</label><select id='pf-lic'>"
+      +options(LICENCES,LICENCES,"CC BY 4.0")+"</select>"
+      +"<p id='submitMsg' role='status'></p><div class='row'><button class='tbtn primary' id='confirmBtn'>"+esc(d.confirm)+"</button>"
+      +"<button class='tbtn' id='closeBtn' type='button'>"+esc(d.close)+"</button></div></form>";
+    $("catalogForm").onsubmit=async e=>{
+      e.preventDefault();
+      const token=authToken(); if(!token){showGate();return;}
+      const fields={name:$("pf-name").value.trim(),title_zh:$("pf-title").value.trim(),category:$("pf-cat").value,
+        description:$("pf-desc").value,licence:$("pf-lic").value,tags:"vibe-coded, procedural, parametric"};
+      const msg=$("submitMsg");
+      if(!fields.name||!fields.title_zh){msg.textContent=d.invalid;return;}
+      if(glb.size>20*1024*1024||preview?.size>5*1024*1024){msg.textContent=d.uploadTooLarge;return;}
+      const button=$("confirmBtn");
+      button.disabled=true;msg.textContent=d.submitting;
+      try{
+        const form=new FormData();
+        Object.entries(fields).forEach(([key,value])=>form.append(key,value));
+        form.append("website","");
+        form.append("source_spec",JSON.stringify(spec));
+        form.append("model",glb,slug+".glb");
+        if(preview) form.append("preview",preview,slug+".png");
+        const response=await fetch(SUBMIT_API,{method:"POST",headers:{Authorization:"Bearer "+token},body:form});
+        if(response.status===401||response.status===403){button.disabled=false;showGate(response.status===403);return;}
+        const data=await response.json();
+        if(response.ok&&data.ok){msg.textContent=d.submitted+" (#"+data.id+")";return;}
+        msg.textContent=d.failed+" · "+(data.message||data.error||response.status);
+      }catch(e){msg.textContent=d.failed;}
+      button.disabled=false;
+    };
+    $("closeBtn").onclick=()=>{$("panel").style.display="none";};
+    $("panel").style.display="flex";
+    $("pf-name").focus();
+  }catch(e){addStatus("exportError");}finally{setBusy(false);}
 }
-$("submitBtn").addEventListener("click", openPanel);
-$("panel").addEventListener("click", e=>{ if(e.target===$("panel")) $("panel").style.display="none"; });
+$("submitBtn").onclick=openPanel;
+$("panel").onclick=e=>{if(e.target===$("panel")) $("panel").style.display="none";};
 
-// ---- Language ----
 function applyLang(){
-  const d = t();
-  document.documentElement.lang = lang;
-  document.title = d.headline;
-  $("logoA").textContent = d.logoA;
-  $("headline").textContent = d.headline;
-  $("prompt").placeholder = d.placeholder;
-  $("send").textContent = d.send;
-  $("downloadBtn").textContent = d.download;
-  $("codeTitle").textContent = d.codeTitle;
-  $("codeCopy").textContent = d.copyCode;
-  $("codeDownload").textContent = d.downloadCode;
-  if(typeof updateCodePanel==="function") updateCodePanel();
-  $("submitBtn").textContent = d.submit;
-  $("resetBtn").textContent = d.reset;
-  $("badge").textContent = VIBE_API ? d.badgeAi : d.badgeLocal;
-  $("hint").textContent = d.hint;
-  document.querySelectorAll("#langswitch button").forEach(b=>
-    b.classList.toggle("active", b.dataset.lang===lang));
-  $("examples").innerHTML = "";
-  d.examples.forEach(ex=>{
-    const b = document.createElement("button");
-    b.className = "chip"; b.type = "button"; b.textContent = ex;
-    b.addEventListener("click", ()=>handlePrompt(ex));
-    $("examples").appendChild(b);
+  document.documentElement.lang=lang;
+  document.title=ui("heading")+" · HK3D";
+  $("logoA").textContent=t().logoA+"3D";
+  $("logoA").href="/?lang="+lang;
+  for(const [id,key] of Object.entries({headline:"heading",eyebrow:"studio",partsTitle:"parts",addPart:"add",
+    undoBtn:"undo",redoBtn:"redo",fitBtn:"fit",reviewBtn:"review",examplesTitle:"starter",gateClose:"close"})) $(id).textContent=ui(key);
+  $("prompt").placeholder=t().placeholder;$("prompt").setAttribute("aria-label",t().placeholder);
+  $("send").textContent=t().send;
+  $("downloadBtn").textContent=t().download;
+  $("submitBtn").textContent=lang==="en"?"Submit to Catalog":lang==="zh-Hans"?"提交到目录":"提交到目錄";
+  $("hint").textContent=t().hint;
+  $("shape").setAttribute("aria-label",ui("parts"));
+  $("shape").innerHTML=options(SHAPES,shapeNames[lang],$("shape").value);
+  $("mode").setAttribute("aria-label",ui("studio"));
+  $("mode").innerHTML=options(["create","edit"],[ui("create"),ui("edit")],$("mode").value);
+  for(const button of document.querySelectorAll("#langswitch button")){
+    button.classList.toggle("active",button.dataset.lang===lang);
+    button.setAttribute("aria-pressed",String(button.dataset.lang===lang));
+  }
+  for(const child of $("examples").querySelectorAll("button")) child.remove();
+  t().examples.forEach(prompt=>{
+    const button=document.createElement("button");
+    button.className="chip";button.type="button";button.textContent=prompt;
+    button.onclick=()=>{
+      $("msgs").replaceChildren();
+      commit(validateSpec(localGenerate(prompt)).spec,{selected:null,design:prompt,origin:"preset",preserveCamera:false});
+    };
+    $("examples").append(button);
   });
-  if(currentSpec) renderParams(currentSpec);
+  renderInspector();updateToolbar();
 }
-document.querySelectorAll("#langswitch button").forEach(b=>
-  b.addEventListener("click", ()=>{
-    lang = b.dataset.lang;
-    try{ localStorage.setItem("hk3d-lang", lang); }catch(e){}
+for(const button of document.querySelectorAll("#langswitch button")){
+  button.onclick=()=>{
+    lang=button.dataset.lang;
+    try{
+      localStorage.setItem("hk3d-lang",lang);
+      const url=new URL(location.href);url.searchParams.set("lang",lang);history.replaceState(null,"",url);
+    }catch(e){}
     applyLang();
-  }));
-
-wireCodePanel();
+  };
+}
+const savedDraft=readStudioDraft();
+if(savedDraft) restore(savedDraft.state,false);
+else{
+  premise=t().examples[0];
+  currentSpec=validateSpec(localGenerate(premise)).spec;
+  renderSpec(currentSpec);
+}
 applyLang();
-if(!authToken()) showGate();
-else fetch("/api/v1/members/me",{headers:{Authorization:"Bearer "+authToken()}})
-  .then(r=>r.ok?r.json():null).then(m=>{
-    if(m&&m.status!=="approved"){showGate();const g=GATE_TEXT[lang]||GATE_TEXT.en;$("gateText").textContent=g.pending||g.text;}
-  }).catch(()=>{});
-addMsg(t().welcome, "bot");
-currentSpec = validateSpec(localGenerate(t().examples[0])).spec;
-renderSpec(currentSpec);
+if(savedDraft){
+  $("prompt").value=savedDraft.prompt;
+  $("mode").value=savedDraft.mode;
+}
 <\/script>
 </body>
 </html>
@@ -3812,9 +3909,15 @@ export default { async fetch(request,env,ctx){
    }
    return new Response(null,{status:302,headers:{Location:target.toString(),"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow","Referrer-Policy":"no-referrer"}});
  }
- if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /submit\nDisallow: /go/\nDisallow: /mcp\nDisallow: /api/admin\nDisallow: /api/v1/admin\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
+ if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /vibe\nDisallow: /submit\nDisallow: /go/\nDisallow: /mcp\nDisallow: /api/admin\nDisallow: /api/v1/admin\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
  if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),locale(url.searchParams.get("lang")),site);
- if(url.pathname==="/create")return new Response(configure(CREATE_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
+ if(url.pathname==="/vibe"||url.pathname==="/create"){
+   const lang=url.searchParams.get("lang");
+   const html=Object.hasOwn(VIBE_HEADINGS,lang)?CREATE_HTML
+     .replace('<html lang="zh-Hant">','<html lang="'+lang+'">')
+     .replace(/<title>[^<]*<\/title>/,"<title>"+VIBE_HEADINGS[lang]+" · HK3D</title>"):CREATE_HTML;
+   return new Response(configure(html),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow"}});
+ }
  if(url.pathname==="/mtr-sim"){const u=new URL(url);u.pathname="/metro-sim";u.searchParams.set("v","metro2");return new Response(null,{status:302,headers:{Location:u.toString(),"Cache-Control":"no-store"}});} if(url.pathname==="/metro-sim")return new Response(configure(MTR_SIM_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store, max-age=0","Pragma":"no-cache","Expires":"0"}});
  if(url.pathname==="/temple")return new Response(configure(TEMPLE_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=300, s-maxage=3600, stale-while-revalidate=86400"}});
  if(url.pathname==="/connect")return new Response(configure(CONNECT_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=3600"}});

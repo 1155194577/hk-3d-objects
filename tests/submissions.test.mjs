@@ -290,13 +290,22 @@ test("Authgear JWTs bind to the app and separate approved creators from verified
   await json(await f.review(id,"approve",{headers:await auth({email:"reviewer@example.test",email_verified:undefined})}),401);
   await json(await f.review(id,"approve",{headers:await auth({email:"reviewer@example.test",sub:"reviewer"})}),200);
   const vibe = (prompt)=>f.request("/api/v1/vibe",{method:"POST",headers:creator,body:JSON.stringify({prompt})});
+  const critique = (headers=creator)=>f.request("/api/v1/vibe/critique",{method:"POST",headers,body:JSON.stringify({
+    spec:{parts:[{shape:"box"}]},image:"data:image/jpeg;base64,/9j/AAAA",
+  })});
   await json(await vibe("x".repeat(301)),400);
   await json(await vibe("Make a street sign"),502);
+  await json(await critique({...creator,Origin:"https://other.example"}),403);
+  await json(await critique(),502);
   assert.equal(count(f,"vibe_generations"),0);
 
   const hash = async value=>Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))).toString("hex");
   const sharedIp = "shared-network";
   const networkHash = await hash(sharedIp), creatorHash = await hash("creator");
+  const generation = f.sql.prepare("INSERT INTO vibe_generations (ip_hash,user_hash) VALUES (?,?)");
+  for (let i=0;i<20;i++) generation.run(networkHash,creatorHash);
+  await json(await vibe("Make a street sign"),429);
+  await json(await critique(),429);
   const attempt = f.sql.prepare("INSERT INTO submission_attempts (ip_hash,user_hash) VALUES (?,?)");
   f.sql.exec("DELETE FROM submission_attempts");
   for (const user of ["one","two","three"]) attempt.run(networkHash,await hash(user));
