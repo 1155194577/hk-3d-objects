@@ -285,8 +285,9 @@ async function reserveQuota(env, table, ipHash, userHash, max) {
   const [,reservation] = await env.DB.batch([
     env.DB.prepare(`DELETE FROM ${table} WHERE created_at<=datetime('now','-1 hour')`),
     env.DB.prepare(`INSERT INTO ${table} (ip_hash,user_hash) SELECT ?,? WHERE
-      (SELECT COUNT(*) FROM ${table} WHERE (ip_hash=? OR user_hash=?) AND created_at>datetime('now','-1 hour')) < ?`)
-      .bind(ipHash,userHash,ipHash,userHash,max)
+      (SELECT COUNT(*) FROM ${table} WHERE ip_hash=? AND created_at>datetime('now','-1 hour')) < ?
+      AND (? IS NULL OR (SELECT COUNT(*) FROM ${table} WHERE user_hash=? AND created_at>datetime('now','-1 hour')) < ?)`)
+      .bind(ipHash,userHash,ipHash,max,userHash,userHash,max)
   ]);
   return reservation;
 }
@@ -1666,7 +1667,10 @@ export default class extends WorkerEntrypoint {
         await env.DB.prepare("DELETE FROM vibe_generations WHERE id=?").bind(ins.meta.last_row_id).run().catch(()=>{});
         return json({ error:"generation_failed", message:"AI generation failed; local template fallback applies" },502);
       }
-      const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM vibe_generations WHERE (ip_hash=? OR user_hash=?) AND created_at>datetime('now','-1 hour')")
+      const recent = await env.DB.prepare(`SELECT MAX(
+        (SELECT COUNT(*) FROM vibe_generations WHERE ip_hash=? AND created_at>datetime('now','-1 hour')),
+        (SELECT COUNT(*) FROM vibe_generations WHERE user_hash=? AND created_at>datetime('now','-1 hour'))
+      ) AS n`)
         .bind(ipHash,userHash).first();
       return json({ ok:true, ...result, model:"@cf/meta/llama-3.1-8b-instruct", remaining_this_hour:Math.max(0,20-recent.n) });
     }

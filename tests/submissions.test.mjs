@@ -276,6 +276,19 @@ test("Authgear JWTs bind to the app and separate approved creators from verified
   await json(await vibe("x".repeat(301)),400);
   await json(await vibe("Make a street sign"),502);
   assert.equal(count(f,"vibe_generations"),0);
+
+  const hash = async value=>Buffer.from(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))).toString("hex");
+  const sharedIp = "shared-network";
+  const networkHash = await hash(sharedIp), creatorHash = await hash("creator");
+  const attempt = f.sql.prepare("INSERT INTO submission_attempts (ip_hash,user_hash) VALUES (?,?)");
+  f.sql.exec("DELETE FROM submission_attempts");
+  for (const user of ["one","two","three"]) attempt.run(networkHash,await hash(user));
+  for (const ip of ["old-one","old-two"]) attempt.run(await hash(ip),creatorHash);
+  await json(await f.submit(form(),{...creator,"CF-Connecting-IP":sharedIp}),201);
+  await json(await f.submit(form(),{...creator,"CF-Connecting-IP":sharedIp}),201);
+  await json(await f.submit(form(),{"CF-Connecting-IP":sharedIp}),429);
+  await json(await f.submit(form(),creator),201);
+  await json(await f.submit(form(),creator),429);
 });
 
 test("published metadata is escaped in rendered pages; creator points at same-origin APIs",async t=>{
