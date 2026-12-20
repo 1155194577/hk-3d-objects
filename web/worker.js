@@ -513,16 +513,25 @@ function commentsHTML(x,d){
   return '<div class="comments" id="commentsSection"><h3>'+esc(d.comments)+' <span class="en" id="commentCount"></span></h3><div id="commentList"><p class="cempty">'+esc(d.loading)+'</p></div>'+form+'</div>';
 }
 function isAdminUser(){const u=authUser();return !!(u&&u.email&&ADMIN_EMAILS.includes(String(u.email).toLowerCase()));}
-async function loadComments(id){
+async function loadComments(id,offset=0){
   const d=t();const list=document.getElementById("commentList");if(!list)return;
   try{
-    const r=await fetch(API+"/api/v1/objects/"+id+"/comments?limit=100");
+    const r=await fetch(API+"/api/v1/objects/"+id+"/comments?limit=20&order=newest&offset="+offset);
     if(!r.ok)throw new Error("HTTP "+r.status);
     const data=await r.json();
+    if(document.getElementById("commentList")!==list)return;
     const cnt=document.getElementById("commentCount");
     if(cnt)cnt.textContent="· "+fmt(d.commentCount,{n:data.pagination.total});
     const admin=isAdminUser();
     list.innerHTML=data.comments.length?data.comments.map(c=>'<div class="comment"><div class="cmeta"><b>'+esc(c.author_name)+'</b> · '+esc(String(c.created_at||"").slice(0,16))+(admin?'<button type="button" class="cdel" data-del-comment="'+c.id+'">'+esc(d.commentDelete)+'</button>':"")+'</div><div class="cbody">'+esc(c.body)+'</div></div>').join(""):'<p class="cempty">'+esc(d.commentEmpty)+'</p>';
+    const labels={en:["Previous","Next"],"zh-Hant":["上一頁","下一頁"],"zh-Hans":["上一页","下一页"]}[lang];
+    for(const [i,target] of [data.pagination.prev_offset,data.pagination.next_offset].entries()){
+      if(target===null)continue;
+      const button=document.createElement("button");
+      button.type="button";button.className="closebtn";button.textContent=labels[i];
+      button.addEventListener("click",()=>loadComments(id,target));
+      list.append(button);
+    }
     list.querySelectorAll("[data-del-comment]").forEach(btn=>btn.addEventListener("click",async()=>{
       const tok=authGet("hk3d-access")||adminToken();
       const rr=await fetch(API+"/api/v1/objects/"+id+"/comments/"+btn.dataset.delComment,{method:"DELETE",headers:{Authorization:"Bearer "+tok}});

@@ -428,10 +428,10 @@ async function ensureComments(env){
   _commentsReady=true;
 }
 const commentView=r=>({id:r.id,object_id:r.object_id,author_name:r.author_name||"User",body:r.body,created_at:r.created_at});
-async function listComments(env,objectId,limit,offset){
+async function listComments(env,objectId,limit,offset,newest=false){
   await ensureComments(env);
   const totalRow=await env.DB.prepare("SELECT COUNT(*) AS n FROM comments WHERE object_id=? AND status='visible'").bind(objectId).first();
-  const {results}=await env.DB.prepare("SELECT id,object_id,author_name,body,created_at FROM comments WHERE object_id=? AND status='visible' ORDER BY id ASC LIMIT ? OFFSET ?").bind(objectId,limit,offset).all();
+  const {results}=await env.DB.prepare("SELECT id,object_id,author_name,body,created_at FROM comments WHERE object_id=? AND status='visible' ORDER BY id "+(newest?"DESC":"ASC")+" LIMIT ? OFFSET ?").bind(objectId,limit,offset).all();
   return {comments:results.map(commentView),pagination:pageMeta(totalRow?totalRow.n:0,{limit,offset})};
 }
 // Returns {comment} or {error,status}
@@ -1614,7 +1614,7 @@ export default class extends WorkerEntrypoint {
         if (!obj) return json({ error: "not found" }, 404);
         const page = parsePage(url, 50);
         if (!page) return pageError();
-        const result = await listComments(env, oid, page.limit, page.offset);
+        const result = await listComments(env, oid, page.limit, page.offset, url.searchParams.get("order")==="newest");
         return json(result, 200, { "X-Total-Count": String(result.pagination.total), "Cache-Control": "public, max-age=15, s-maxage=30, stale-while-revalidate=120" });
       }
       if (req.method === "POST" && !cid) {
