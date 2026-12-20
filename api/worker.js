@@ -1739,9 +1739,15 @@ export default class extends WorkerEntrypoint {
         .bind(...args, page.limit, page.offset).all();
       const meta = pageMeta(total, { limit: paginated ? page.limit : total, offset: page.offset });
       const linkBase = API_ORIGIN + (isV1 ? "/api/v1/objects" : "/api/objects");
+      const link = (offset, rel) => {
+        const params = new URLSearchParams({ limit: page.limit, offset });
+        for (const [key, value] of Object.entries({ category: cat, theme, q }))
+          if (value) params.set(key, value);
+        return `<${linkBase}?${params}>; rel="${rel}"`;
+      };
       const links = [];
-      if (meta.next_offset !== null) links.push(`<${linkBase}?limit=${page.limit}&offset=${meta.next_offset}>; rel="next"`);
-      if (meta.prev_offset !== null) links.push(`<${linkBase}?limit=${page.limit}&offset=${meta.prev_offset}>; rel="prev"`);
+      if (meta.next_offset !== null) links.push(link(meta.next_offset, "next"));
+      if (meta.prev_offset !== null) links.push(link(meta.prev_offset, "prev"));
       return json({ objects: results, pagination: meta }, 200,
         { "X-Total-Count": String(total), "Cache-Control": PUBLIC_CACHE, ...(links.length ? { Link: links.join(", ") } : {}) });
     }
