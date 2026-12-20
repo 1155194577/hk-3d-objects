@@ -1103,7 +1103,7 @@ function validateParts(rawParts, params){
     if(p.repeat && typeof p.repeat==="object"){
       const rep = { step: vec(p.repeat.step,-3,3,[0.2,0,0]) };
       if(keys.has(p.repeat.count_param)) rep.count_param = p.repeat.count_param;
-      else rep.count = Math.round(num(p.repeat.count,1,24,1));
+      else rep.count = Math.round(num(p.repeat.count ?? 1,0,24,1));
       part.repeat = rep;
     }
     parts.push(part);
@@ -1134,8 +1134,8 @@ function resolveSpec(spec){
     let count = 1;
     if(p.repeat){
       count = p.repeat.count_param && params[p.repeat.count_param]
-        ? Math.round(Number(params[p.repeat.count_param].value)||1)
-        : Math.round(p.repeat.count||1);
+        ? Math.round(Number(params[p.repeat.count_param].value ?? 1))
+        : Math.round(p.repeat.count ?? 1);
       count = clamp(count,0,24);
     }
     for(let i=0;i<count && out.length<160;i++){
