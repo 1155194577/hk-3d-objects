@@ -3856,9 +3856,9 @@ export default { async fetch(request,env,ctx){
    .replaceAll(API_BASE,()=>url.origin)
    .replaceAll(new URL(API_BASE).host,()=>url.host)
    .replaceAll('"__HK3D_LINKED_ASSET_ORIGIN__"',()=>scriptValue(env.LINKED_ASSET_ORIGIN||""))
-   .replaceAll('"https://glimpse-oich6w.authgear.cloud"',()=>scriptValue(env.AUTHGEAR_ISSUER||""))
-   .replaceAll('"18324f953fd630b9"',()=>scriptValue(env.AUTHGEAR_CLIENT_ID||""))
-   .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
+   .replaceAll('"https://glimpse-oich6w.authgear.cloud"',()=>scriptValue(env.AUTHGEAR_ISSUER||"https://glimpse-oich6w.authgear.cloud"))
+   .replaceAll('"18324f953fd630b9"',()=>scriptValue(env.AUTHGEAR_CLIENT_ID||"18324f953fd630b9"))
+   .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"taigu3103@gmail.com").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
  if(url.pathname==="/api"||url.pathname.startsWith("/api/")||url.pathname==="/mcp"||
     url.pathname==="/openapi.json"||url.pathname.startsWith("/media/"))return fetch(new Request(API_BASE+url.pathname+url.search,request));
  if(PREVIEW_PATH.test(url.pathname)){
