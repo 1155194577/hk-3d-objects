@@ -3909,7 +3909,25 @@ export default { async fetch(request,env,ctx){
    }
    return new Response(null,{status:302,headers:{Location:target.toString(),"Cache-Control":"no-store","X-Robots-Tag":"noindex,nofollow","Referrer-Policy":"no-referrer"}});
  }
- if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /vibe\nDisallow: /submit\nDisallow: /go/\nDisallow: /mcp\nDisallow: /api/admin\nDisallow: /api/v1/admin\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
+ if(url.pathname==="/llms.txt")return new Response(`# Hong Kong 3D Asset Database (HK3D)
+
+> A free, trilingual (Traditional Chinese / Simplified Chinese / English) database of real scanned Hong Kong objects — food packaging, street furniture and a campus statue — as downloadable GLB models with previews, descriptions, tags and licence notes. Every live asset is a real scan or capture reconstruction; procedural and open-data models were archived on 2026-12-22. Trademarked packaging belongs to its owner.
+
+## Browse
+- [All assets](https://hk3d.johnny-co.tech/): search and browse; ?q=<keyword>, ?object=<id>, ?lang=zh-Hant|zh-Hans|en
+- [Sitemap](https://hk3d.johnny-co.tech/sitemap.xml)
+
+## For AI agents
+- [Connect](https://hk3d.johnny-co.tech/connect)
+- [API docs](https://hk3d.johnny-co.tech/api-docs)
+- [OpenAPI](https://hk3d.johnny-co.tech/openapi.json)
+- MCP endpoint: https://hk-3d-objects-api.taigu3103.workers.dev/mcp
+- REST list: https://hk3d.johnny-co.tech/api/objects
+
+## Notes
+- /create and /submit are member/Beta-gated; do not treat them as public.
+- Check each asset's licence note before reuse.
+- Contact: taigu3103@gmail.com`,{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=3600"}});if(url.pathname==="/robots.txt")return new Response("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /create\nDisallow: /vibe\nDisallow: /submit\nDisallow: /go/\nDisallow: /mcp\nDisallow: /api/admin\nDisallow: /api/v1/admin\nSitemap: "+site+"/sitemap.xml\n",{headers:{"Content-Type":"text/plain; charset=utf-8","Cache-Control":"public, max-age=86400"}});
  if(url.pathname==="/terms"||url.pathname==="/privacy")return legalPage(url.pathname.slice(1),locale(url.searchParams.get("lang")),site);
  if(url.pathname==="/vibe"||url.pathname==="/create"){
    const lang=url.searchParams.get("lang");
