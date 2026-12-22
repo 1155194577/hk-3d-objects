@@ -16,3 +16,4 @@
     { "binding": "API", "service": "hk-3d-objects-api" }
   ]
 }
+// Production proxy Worker for hk3d.johnny-co.tech, deployed via Cloudflare Workers Builds.
