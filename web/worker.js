@@ -1375,7 +1375,8 @@ window.addEventListener("pageshow",e=>{if(e.persisted){applyLang();if(!loaded)lo
 const LEGACY_SITE="https://hk-3d-objects-web.taigu3103.workers.dev";
 const API_BASE="https://hk-3d-objects-api.taigu3103.workers.dev";
 async function getObjects(env) {
-  const response=await fetch(API_BASE+"/api/objects");
+  const request=new Request(API_BASE+"/api/objects");
+  const response=env?.API?.fetch?await env.API.fetch(request):await fetch(request);
   if(!response.ok)throw new Error("Catalog unavailable");
   const { objects }=await response.json();
   if(!Array.isArray(objects))throw new Error("Invalid catalog");
@@ -3860,7 +3861,7 @@ export default { async fetch(request,env,ctx){
    .replaceAll('"18324f953fd630b9"',()=>scriptValue(env.AUTHGEAR_CLIENT_ID||"18324f953fd630b9"))
    .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"taigu3103@gmail.com").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
  if(url.pathname==="/api"||url.pathname.startsWith("/api/")||url.pathname==="/mcp"||
-    url.pathname==="/openapi.json"||url.pathname.startsWith("/media/"))return fetch(new Request(API_BASE+url.pathname+url.search,request));
+    url.pathname==="/openapi.json"||url.pathname.startsWith("/media/")){const upstream=new Request(API_BASE+url.pathname+url.search,request);return env?.API?.fetch?env.API.fetch(upstream):fetch(upstream);}
  if(PREVIEW_PATH.test(url.pathname)){
    if(request.method!=="GET"&&request.method!=="HEAD")return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
    const upstream=new URL(url.pathname+url.search,previewOrigin);
