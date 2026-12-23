@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.1155194577/hk-3d-objects",
+  "title": "Hong Kong 3D Asset Database (HK3D)",
+  "description": "Search and fetch real scanned Hong Kong everyday objects as GLB 3D models: Vitasoy carton, claypot rice sand pot, milk tea cup, cup noodles and more, with previews, tags and licence notes.",
+  "version": "1.0.0",
+  "websiteUrl": "https://hk3d.johnny-co.tech",
+  "repository": { "url": "https://github.com/1155194577/hk-3d-objects", "source": "github" },
+  "remotes": [
+    { "type": "streamable-http", "url": "https://hk-3d-objects-api.taigu3103.workers.dev/mcp" }
+  ]
+}
