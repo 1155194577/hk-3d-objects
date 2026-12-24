@@ -1374,9 +1374,13 @@ window.addEventListener("pageshow",e=>{if(e.persisted){applyLang();if(!loaded)lo
 
 const LEGACY_SITE="https://hk-3d-objects-web.taigu3103.workers.dev";
 const API_BASE="https://hk-3d-objects-api.taigu3103.workers.dev";
-async function getObjects(env) {
+async function getObjects(env,hostname) {
   const request=new Request(API_BASE+"/api/objects");
-  const response=env?.API?.fetch?await env.API.fetch(request):await fetch(request);
+  // hk3d.johnny-co.tech runs in a second Cloudflare account whose API
+  // service binding points at a stale catalogue; always use the taigu
+  // API there. Elsewhere (taigu deployment, tests) use the binding.
+  const useBinding=env?.API?.fetch&&hostname!=="hk3d.johnny-co.tech";
+  const response=useBinding?await env.API.fetch(request):await fetch(request);
   if(!response.ok)throw new Error("Catalog unavailable");
   const { objects }=await response.json();
   if(!Array.isArray(objects))throw new Error("Invalid catalog");
@@ -3861,7 +3865,7 @@ export default { async fetch(request,env,ctx){
    .replaceAll('"18324f953fd630b9"',()=>scriptValue(env.AUTHGEAR_CLIENT_ID||"18324f953fd630b9"))
    .replaceAll('["taigu3103@gmail.com"]',()=>scriptValue((env.ADMIN_EMAILS||"taigu3103@gmail.com").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean)));
  if(url.pathname==="/api"||url.pathname.startsWith("/api/")||url.pathname==="/mcp"||
-    url.pathname==="/openapi.json"||url.pathname.startsWith("/media/")){const upstream=new Request(API_BASE+url.pathname+url.search,request);return env?.API?.fetch?env.API.fetch(upstream):fetch(upstream);}
+    url.pathname==="/openapi.json"||url.pathname.startsWith("/media/")){const upstream=new Request(API_BASE+url.pathname+url.search,request);return env?.API?.fetch&&url.hostname!=="hk3d.johnny-co.tech"?env.API.fetch(upstream):fetch(upstream);}
  if(PREVIEW_PATH.test(url.pathname)){
    if(request.method!=="GET"&&request.method!=="HEAD")return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
    const upstream=new URL(url.pathname+url.search,previewOrigin);
@@ -3957,7 +3961,7 @@ export default { async fetch(request,env,ctx){
  const oid=objectRoute?.[1]||(home?url.searchParams.get("object"):null);
  let objects=[];
  if(indexable||sitemapPage){
-   try{objects=await getObjects(env);}
+   try{objects=await getObjects(env,url.hostname);}
    catch{return new Response("Catalog temporarily unavailable",{status:503,headers:{"Cache-Control":"no-store","Retry-After":"60"}});}
  }
  if(sitemapPage)return new Response(request.method==="HEAD"?null:sitemap(site,previewOrigin,objects),{
